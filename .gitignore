@@ -1,0 +1,9 @@
+# Build artifacts
+build_kernel/
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.pyc
+*.so
+*.o
