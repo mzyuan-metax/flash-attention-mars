@@ -1,0 +1,156 @@
+# AGENTS.md — flash-attention-mars
+
+> 面向 AI agent 与开发者：本仓库是什么、如何编译与测试、迁移概要，以及实机编译的关键坑。
+> 本文件**不含厂商源码细节**；完整迁移规则与转换工具已固化在本地迁移技能中（见 §2、§7）。
+
+## 1. 仓库概述
+
+- **项目**：FlashAttention-2（高效精确注意力），内部版本 **2.6.3**（见 `flash_attn/__init__.py` 的 `__version__`）。
+- **Mars 版本**：`flash-attention2.6.3-hpcc3.10.2.6`。
+- **目标栈**：Mars HTHPCC（hpcc），GPU 架构 `htcore1000` / `htcore1500`。
+- **迁移概要**：基于上游 FlashAttention-2（v2.6.3）源码，完成到 hpcc 栈的**边界感知命名迁移**——覆盖前缀/符号/编译器宏/运行时头目录/GPU 架构名/CUTLASS 移植库名/flash C-API 类型名等。两套栈同源同构，实质差异是命名空间前缀与对应工具链命名，因此迁移 = 系统化重命名 + 按包构建脚本对齐，**而非重写**。
+- **分支**：`main`（基线）+ `2.25.2`（对应版本分支）。
+
+## 2. 迁移规则与工具（固化在技能，本文件不赘列）
+
+完整迁移规则（边界感知：exact / prefix / camel / blind + 不替换清单）与转换工具固化在本地迁移技能：
+
+- **转换 CLI**：`mars-hpcc-convert` 技能——`scan`（盘点）/ `apply`（替换，支持 `--dry-run`）/ `verify`（残留核查）。
+- **权威规则表**：`mars-hpcc-vllm` 技能 `references/rules.json`（exact + prefix，按数组顺序执行、长 token 在前；含边界语义与 SDK 实证条目）。
+- **本包迁移案例**：`mars-hpcc-convert` 技能 `references/flash-attention-mars-case.md`（本包的迁移规则、过程、踩坑与真卡验证）。
+
+迁移涉及的关键类别（明细见技能规则表，均经 `/opt/hpcc` SDK 实证）：编译器宏、GPU 架构名（`htcore1000/1500`）、运行时头目录、WMMA/CUTLASS 移植库名、flash C-API 类型与宏名、CUDA 复数构造名等。
+
+## 3. 目录结构
+
+- `csrc/` — C++/CUDA 源码：`flash_attn/`（kernel）、`hctlass/`（CUTLASS 移植）、`ft_attention/`、`fused_dense_lib/`、`common/` 等
+- `flash_attn/` — Python 包
+- `tools/generator/full_kernels/htcore1000|htcore1500/` — **预生成 GPU kernel**（fwd/bwd 共 **442** 个 `.cpp`）
+- `capi/` — C API
+- `CMakeLists.txt`、`Makefile`、`setup.py` — 构建系统
+
+## 4. 构建指南
+
+### 4.1 前置
+- HPCC SDK：`/opt/hpcc`（`htcc` 编译器、`cu-bridge`、`hcblas`/`hcruntime`/`hctlass` 等）
+- torch：`2.13.0+mars`（cp312；建议用隔离环境，如 `uv` / `venv`）
+- cu-bridge：`/opt/hpcc/tools/cu-bridge`
+- 构建工具：`cmake`、`ninja`、`make`、gcc/g++
+
+### 4.2 环境变量
+```bash
+export HPCC_PATH=/opt/hpcc
+export CUCC_PATH=$HPCC_PATH/tools/cu-bridge
+export HPCC_CLANG_PATH=$HPCC_PATH/htgpu_llvm/bin
+export CUCC_CMAKE_ENTRY=2                 # 启用 cu-bridge CMake 模拟服务
+export CUDA_PATH=<见 4.3 的包装目录>
+export HTCC_TOOLCHAIN_PROGRAM_TIMEOUT=3   # 关键：无 GPU 时架构探测 3 秒超时，防挂起（见 5.1）
+export PATH=$CUDA_PATH/bin:$HPCC_CLANG_PATH:$HPCC_PATH/bin:$CUCC_PATH/tools:$CUCC_PATH/bin:$PATH
+export LD_LIBRARY_PATH=$HPCC_PATH/lib:$HPCC_PATH/htgpu_llvm/lib:$HPCC_PATH/ompi/lib:$LD_LIBRARY_PATH
+```
+
+### 4.3 编译器包装目录（关键坑，见 5.2）
+SDK 的 `cu-bridge/bin/gnu` 缺 `gnu_wrapper`、`bin/nvcc` 不存在（cu-bridge 真实命令是 `cucc`）。
+需让 `nvcc`/`gnu` 指向 `cucc`。用包装目录（如 `fa-cudir/`）：
+```
+fa-cudir/
+  bin/nvcc   # exec /opt/hpcc/tools/cu-bridge/bin/cucc "$@"
+  bin/gnu    # exec /opt/hpcc/tools/cu-bridge/bin/cucc "$@"
+  include    # -> cu-bridge 头（含 __macro_htcc.h、cuda_fp16.h 等）
+```
+然后 `export CUDA_PATH=<fa-cudir 绝对路径>`。真实编译链：`nvcc/gnu → cucc → htcc`。
+
+### 4.4 构建步骤
+```bash
+# 1) GPU kernel 预编译（重，见 4.5 内存提示）
+make kernel MHA_NUM_JOBS=<并行度>
+#    产物：build_kernel/libhcFlashAttnKernelHtcore1000Static.a
+#          build_kernel/libhcFlashAttnKernelHtcore1500Static.a
+#          build_kernel/libhcFlashAttnHostStatic.a
+
+# 2) Python 扩展 + wheel（编宿主 .cpp 并链接上述 .a + torch）
+python setup.py bdist_wheel
+```
+
+### 4.5 内存/资源提示（实机踩坑）
+- 全量 kernel = **442 个重型 CUTLASS kernel**（hdim 最高 256），**单个编译单元峰值可达数 GB 内存**。
+- **小内存机器无法并行编全量**：并行度 ≥3 即可能内存颠簸（swap thrash、进程卡 `D` 态、最终 OOM）。
+- 低内存机器对策：降并行 `MHA_NUM_JOBS=1`（串行，慢但不爆）；或编子集冒烟 `make kernel HDIM=64 DTYPE=fp16 MHA_NUM_JOBS=2`。
+- **全量编译请在 ≥32GB（推荐大内存真卡机）上进行**；并行度务必匹配物理内存。
+
+## 5. 已知问题与规避（实机编译总结）
+
+1. **htcc 无 GPU 挂起**：htcc 编译时探测 native 架构，无 GPU 且 `HTCC_TOOLCHAIN_PROGRAM_TIMEOUT<=0`（无限）会挂起。
+   → 规避：`export HTCC_TOOLCHAIN_PROGRAM_TIMEOUT=3`。
+2. **mock nvcc**：`~/cu-bridge/CUDA_DIR/bin/nvcc` 是 mock（仅过 cmake 探测，不真编译）。
+   → 真实编译走 `cucc→htcc`；用 4.3 的包装器让 `nvcc`/`gnu` 指向 `cucc`。
+3. **lib_dir / libhcblas 路径**：`setup.py` 里 `lib_dir = Path(CUDA_HOME).parent.parent / "lib"`，随 `CUDA_HOME` 目录层级解析（可能是 `$HOME/lib` 或 `/home/lib`）。
+   → 规避：让解析到的目录指向 `/opt/hpcc/lib`（如 `ln -s /opt/hpcc/lib $HOME/lib`），使 `libhcblas.so` 可达。
+4. **GPU 架构名**：统一为 htcc 合法的 `htcore1000/1500`（`--offload-arch`、架构宏、`full_kernels/` 目录、CMake target 名一致转换）。
+5. **内存颠簸**：见 4.5。
+
+## 6. 验证状态（真卡已完成）
+
+- ✅ 迁移 `verify` 全绿：源栈命名残留均为 0。
+- ✅ 宿主 C++ 编译通过（`csrc/flash_attn/flash_api/*.cpp` → `.o`，经 `gnu→cucc→htcc`）。
+- ✅ **全量 442 kernel 编译通过**（大内存真卡机，`htcore1000` + `htcore1500`，`KERNEL_EXIT=0`）。
+- ✅ **`setup.py bdist_wheel` 产出 wheel**（`WHEEL_EXIT=0`，含 `flash_attn_2_cuda` 扩展）。
+- ✅ **真卡功能测试通过**：Mars GPU 上前向（non-causal/causal）、反向梯度、bf16 与参考注意力 `softmax(QKᵀ/√d)V` 在精度内一致（fp16 `max|diff|≈5e-4`）。
+
+## 7. 相关技能
+
+- `mars-hpcc-convert`：边界感知迁移 CLI（scan/apply/verify）+ 本包迁移案例（`references/flash-attention-mars-case.md`）。
+- `mars-hpcc-vllm`：权威规则表（`references/rules.json`）与迁移管线。
+- `mars-hpcc-offline-build`：离线真卡机 venv 编译运行 runbook（本包真卡构建/测试遵循该技能）。
+
+## 8. 四子包独立 wheel（csrc/fused_dense_lib、csrc/xentropy、csrc/layer_norm、csrc/rotary）
+
+`csrc/` 下四个子包各自带独立 `setup.py`，可单独构建为 wheel（纯源码构建，不依赖主包 `make kernel` 步骤）：
+
+| 子包目录 | wheel（真机产物，cp312） | 版本来源 |
+| --- | --- | --- |
+| `csrc/fused_dense_lib` | `fused_dense_lib-2.6.3+mars3.10.2.6torch2.13` | 读 `flash_attn/__init__.py`（2.6.3） |
+| `csrc/xentropy` | `xentropy_cuda_lib-0.1+mars3.10.2.6torch2.13` | 硬编码 0.1 |
+| `csrc/layer_norm` | `dropout_layer_norm-0.1+mars3.10.2.6torch2.13` | 硬编码 0.1 |
+| `csrc/rotary` | `rotary_emb-0.1+mars3.10.2.6torch2.13` | 硬编码 0.1 |
+
+### 8.1 构建（cu-bridge 环境）
+
+```bash
+export CUDA_HOME=$HOME/fa-cudir HPCC_PATH=/opt/hpcc
+export PATH=$CUDA_HOME/bin:$HPCC_PATH/htgpu_llvm/bin:/opt/hpcc/bin:$PATH
+export LD_LIBRARY_PATH=$HPCC_PATH/ompi/lib:$HPCC_PATH/lib:$HPCC_PATH/lib64
+export HTCC_TOOLCHAIN_PROGRAM_TIMEOUT=1200
+export MAX_JOBS=16
+export PYTORCH_NVCC=$HOME/fa-cudir/bin/nvcc
+export CORE_MODULE_HPCC_VERSION=3.10.2.6   # 产出版本后缀 +mars<SDK 版本>
+cd csrc/<子包> && python setup.py bdist_wheel -d <输出目录>
+```
+
+注意：
+
+- 需整棵树就位：`fused_dense_lib/setup.py` 读 `../../flash_attn/__init__.py` 取版本号。
+- 四子包均为纯源码构建，无预编轮子下载步骤（无 FORCE_BUILD 类开关）；nvcc 专属 flag（`-gencode`/`--threads`/`--expt-relaxed-constexpr`/`--use_fast_math` 等）由 cu-bridge 包装器翻译，无需改动。
+- PATH 中无 `ninja` 时 torch 回退串行 distutils 后端——`layer_norm` 有 57 个编译单元，差异显著（串行 ~40min+，ninja 并行 ~6min）；可从 ninja 轮子解出二进制置于 PATH 前。
+
+### 8.2 Mars 栈适配（仅 fused_dense_lib 需要改动）
+
+1. **hcBLAS 版本编码**：`hcblas.h` 的 `HCBLAS_VERSION = MAJOR*10+MINOR`（如 10），与 cuBLAS 的 `MAJOR*10000+…` 编码不可比；原 `#if CUBLAS_VERSION >= 11600` 会把整个 cublasLt 融合路径预处理掉，导致 `linear_act_forward` 恒失败。→ 改为 `#if defined(CUBLAS_VERSION)`（hcblasLt epilogue API 由 cu-bridge 提供，RELU/GELU(±BIAS/AUX) epilogue 实测可用）。
+2. **`bias_act_linear_dgrad_bgrad`**：hcblasLt 的 `DGELU_BGRAD`/`DRELU_BGRAD` epilogue 在 Mars X201 上返回错误结果（实测与 autograd max|diff|≈2.1，与形状无关）。→ 改为 ATen 实现：逐元素 `act'(pre_act)` → `at::mm(dz, weight)` → `dz.sum(0)`；relu 的 pre_act 位掩码布局实测为行主序 [B, out_features]、字节内 LSB-first。同时修正 pre_act 形状检查（上游误写 `in_features`，实际形状为 `[B, out_features]` / `[B, out_features/8]`），返回的 `d_bias` 形状为 `[out_features]`。
+3. GELU epilogue 与 torch `F.gelu(..., approximate="tanh")` 一致（实测吻合）。
+
+### 8.3 真卡冒烟验证（Mars X201，fp16/bf16 vs torch 参考）
+
+测试脚本 `tools/test_fa_subs.py`（`python test_fa_subs.py [子包 ...]`，缺省跑全部），50/50 全通过：
+
+- **rotary_emb**：`apply_rotary` fwd/bwd(conj)：fp16 max|diff|≈1.6e-3，bf16≈7.8e-3，fp32≈4.8e-7。
+- **xentropy_cuda_lib**：fwd(loss)/max_log_sum_exp/bwd，smoothing∈{0, 0.1}：fp32 loss diff≈1.9e-6，fp16 bwd diff≈2.4e-4，bf16 bwd diff≈1.9e-3。
+- **dropout_layer_norm**：hidden=1024，fwd(±residual)/bwd(dx0, dgamma, dbeta)：fp16 fwd diff≈1.9e-3、dx0 diff≈9.8e-4；bf16 fwd diff≈1.6e-2、dx0 diff≈7.9e-3（dgamma/dbeta 为行方向和，按相对容差比对，差异与低精度舍入一致）。
+- **fused_dense_lib**：relu/gelu(±bias) fwd、wgrad(±dbias)、dgrad+bgrad：fp16 fwd diff≈1.4e-3，wgrad 相对差≈2.6e-4(fp16)/2.1e-3(bf16，≈1 ulp)，dgrad diff≈7.1e-4。
+
+### 8.4 已知限制
+
+- hcblasLt 的 `DGELU_BGRAD`/`DRELU_BGRAD` epilogue 不可用（见 8.2.2，已用 ATen 路径绕过；该入口失去单 kernel 融合收益，数值已对齐 autograd）。
+- `dropout_layer_norm` 仅预编译 hidden size ∈ {256, 512, 768, 1024, 1280, 1536, 2048, 2560, 3072, 4096, 5120, 6144, 7168, 8192}，其它宽度需新增 kernel 文件并登记到 `setup.py` sources。
+- 这 4 个子包不发独立仓库，属本仓库子包；wheel 版本线：fused_dense_lib 2.6.3，其余三个 0.1（均带 `+mars<SDK 版本>torch<主版本>` 后缀）。
+- fp8 注意力需 htcore1600 系列硬件（htcore1000 不支持；FA2 无 fp8 kernel——传入 fp8 会被运行时门控拒绝，报错文案与参照实现一致）。
