@@ -29,7 +29,12 @@ void flash_bwd_compute_launch_parameter<Arch::htcore1000>(
 
     bool is_balance = flash_bwd96_work_balance(params, headdim, block_n);
 
-    if (params.seqlen_q == 8192 && params.seqlen_k == 8192 && params.d == 128) {
+    // Balance pairing (paired-n-block per CTA) is only instantiated for causal
+    // bwd (BALANCE_SWITCH precondition: IsBalance = !deterministic && causal).
+    // Halving the grid here for a non-causal shape would leave the second half
+    // of the n-blocks uncomputed (dk/dv uninitialized, dq missing half its
+    // atomic contributions). So only halve for causal.
+    if (params.seqlen_q == 8192 && params.seqlen_k == 8192 && params.d == 128 && params.is_causal) {
         is_balance = true;
     }
 

@@ -80,7 +80,8 @@ python setup.py bdist_wheel
 
 ## 5. 已知问题与规避（实机编译总结）
 
-> 性能缺陷（FA2 反向 s=8192/d=128/non-causal 梯度错误）见 §6.1；修复前不建议在训练中使用该形状组合。
+> 性能缺陷（FA2 反向 s=8192/d=128/non-causal 梯度错误）**已修复**（一行 host dispatch 补丁，见 §6.1）；
+> 修复只影响该已损形状，其余形状逐位不变。
 
 1. **htcc 无 GPU 挂起**：htcc 编译时探测 native 架构，无 GPU 且 `HTCC_TOOLCHAIN_PROGRAM_TIMEOUT<=0`（无限）会挂起。
    → 规避：`export HTCC_TOOLCHAIN_PROGRAM_TIMEOUT=3`。
@@ -107,7 +108,10 @@ python setup.py bdist_wheel
 - **FA2 峰值**：d=128 non-causal 102.3 TFLOPS（fp16，s=16384）、causal 102.5；d=64 93.9。fp16 与 bf16 差异 <3%。
 - **FA3（厂商预编译二进制 `flash_attn_3_cuda.so`）**：d=128 non-causal 136.0 TFLOPS（+33% vs FA2）；d=64 显著更慢（40–102，比 FA2 低 10–50%），其 kernel trait 选择对 d=64 非最优。
 - **fwd+bwd**：d=64 约 43–85 TFLOPS；d=128 causal 约 47–105 TFLOPS。
-- **缺陷（已定位）**：FA2 反向在 **s=8192、d=128、non-causal** 下梯度错误（fp16/bf16 均：q 误差 0.72、k/v 误差 ~1.0，部分 non-finite），6 次稳定复现；其余形状（4096–16384、causal）反向误差 ≈3e-4（fp16）/2.3e-3（bf16）。该形状的 fwd+bwd 性能数字无效。
+- **缺陷（已定位并修复）**：FA2 反向在 **s=8192、d=128、non-causal** 下梯度错误（fp16/bf16 均：q 误差 0.72、k/v 误差 ~1.0，部分 non-finite），6 次稳定复现；其余形状（4096–16384、causal）反向误差 ≈3e-4（fp16）/2.3e-3（bf16）。该形状的 fwd+bwd 性能数字无效。
+- **根因（Mars 移植 dispatch 层，非上游 bug）**：`flash_launch_parameter.cpp::flash_bwd_compute_launch_parameter<htcore1000>` 对 `seqlen_q==seqlen_k==8192 && d==128` **无条件**置 `is_balance=true`（不区分 causal），随后 `run_flash_bwd_seqk_parallel` 把 grid 折半（`num_n_block/2` 个 CTA）；但 kernel 的 paired-n-block 路径由模板 `BALANCE_SWITCH((!Is_deterministic && Is_causal), ...)` 门控——**non-causal 时 `IsBalance=false`，每 CTA 只处理一个 n-block**，于是 n-block 后半段 `[N/2, N)` 从未被计算：dk/dv 后半未写入（未初始化 → 垃圾/non-finite），dq 丢失一半原子贡献（相对误差 √0.5≈0.71）。causal 正常（配对生效）、其他 seqlen/dim 正常（无 override）、fp16 溢出而 bf16 保持有限、非确定性——全部得到解释。`flash_bwd96_work_balance` 仅对 `headdim==96` 返回 true，故 d=128 的 `is_balance=true` 完全来自该 override。
+- **修复（一行 host 补丁，`csrc/flash_attn/flash_run/flash_launch_parameter.cpp`）**：给 override 加 `&& params.is_causal` 门控（balance 配对是 causal 的负载均衡优化；non-causal 的 n-block 本就均匀）。**只影响已损的 non-causal s=8192/d=128 形状**（改为全 grid，行为等同已验证正确的 s=4096 non-causal）；causal s=8192 及其余所有形状逐位不变。纯 host 静态库改动，**无需重编 kernel**。
+- **验证状态：真机 A/B 通过。** 同一 2.7.4.post1 wheel 谱系的未修复构建为 **7/12 PASS**，5 个失败项全部属于 s=8192/d=128/non-causal（含 varlen `[8192]`）；应用修复并只重编 host dispatch 后为 **12/12 PASS**。覆盖 bug 形状 fp16+bf16、causal、s=4096/16384、d=64、b=2/h=16、varlen `[8192]` 与混合长度；修复后的失败形状重跑结果一致，非确定性消失。
 - 完整数据与分析：`docs/PERFORMANCE.md`（含与上游 H100/A100 的口径对照）、`docs/fa2_fa3_mars_benchmark.svg`。
 
 ## 7. 相关技能

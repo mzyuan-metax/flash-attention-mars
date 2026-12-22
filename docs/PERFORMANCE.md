@@ -17,7 +17,7 @@
 1. **flash-attention-mars 的 FA2 已接近原生 SDPA**：48 个形状点中 FA2 与 SDPA 差值 -3.1 ~ +1.0 TFLOPS（平均 -0.56，约 -1%），说明 Mars 的 FA2 移植性能层已到位（`torch.nn.functional.sdpa` 在 Mars 上走的就是 FA2 类内核）。
 2. **FA2 与上游 H100/A100 的数字不可直接比**：上游 README 的图是 H100/A100（不同峰值：H100 FP16 989 TFLOPS、A100 312 TFLOPS）；Mars GPU BF16/FP16 理论峰值 240 TFLOPS（实测 MMA 峰值 239 TFLOPS）。换算比例看，Mars FA2 d=128 达 102 TFLOPS ≈ 理论峰值（240）的 **42%**；作为对照，H100（SXM5，FP16 峰值 989）上 FA2 前向约 305–391 TFLOPS（约 31–40% 峰值），FA3 约 625–648 TFLOPS（约 63–66% 峰值，上游 README 图）。两者的相对差距（FA3/FA2 在 H100 上约 1.6–2.0×，在 Mars 上 d=128 约 1.3–1.4×）主要来自 Mars 没有 Hopper 的 TMA/wgmma 异步流水。
 3. **FA3（厂商二进制）在 d=128 明显更快，在 d=64 反而更慢**：d=128 non-causal 达 **136 TFLOPS**（比 FA2 +33%），d=64 causal 只有 40–92 TFLOPS（比 FA2 低 10–50%，小/中 s 尤其明显）。说明厂商 FA3 kernel 的实例化档位是围绕 d=128 优化的，d=64 走了较差档位或回退路径。
-4. **FA2 反向有一个已定位的缺陷**：仅 **s=8192、d=128、non-causal** 触发（fp16/bf16 均），梯度误差 q=0.72、k/v≈1.0（k/v 多次出现 non-finite）；其他形状（4096/9216/10240/12288/16384、以及 causal）反向与 fp32 SDPA 对拍误差 3e-4。该缺陷使 s=8192 的 fwd+bwd 数值不可信（测得过快的 142.8 TFLOPS 即由此而来）。
+4. **FA2 反向缺陷已定位并修复（真机 A/B 验证）**：仅 **s=8192、d=128、non-causal** 触发（fp16/bf16 均），根因在本移植的 host dispatch（`is_balance` 无条件折半 grid，而 kernel 配对路径仅 causal 实例化）→ non-causal 只算一半 n-block。一行 `&& params.is_causal` 门控修复后，同谱系 A/B 由 **7/12 → 12/12 PASS**（详见 §6.1）。修复前该形状的 fwd+bwd 数值不可信（142.8 TFLOPS 即假值）。
 5. **FA4（CuTeDSL，Hopper/Blackwell）不具备 Mars 适配条件**：见第 5 节。
 
 ## 3. 数据表（TFLOPS，fwd，fp16/bf16）
@@ -109,7 +109,7 @@ Mars 与 H100 的绝对 TFLOPS 差距来自峰值本身（240 vs 989 = 0.24×）
 
 
 - FA2 支持完整反向（fp16/bf16），除 s=8192/d=128/non-causal 外，反向与 fp32 SDPA 对拍相对误差 ≈3e-4（fp16）、2.3e-3（bf16）。
-- fwd+bwd 有效吞吐：d=64 约 43–85 TFLOPS；d=128 causal 约 47–105 TFLOPS。d=128 non-causal s=8192 的两个 142.8 是缺陷导致的假值（见 §6.1），应剔除。
+- fwd+bwd 有效吞吐：d=64 约 43–85 TFLOPS；d=128 causal 约 47–105 TFLOPS。d=128 non-causal s=8192 的两个 142.8 是缺陷导致的假值（见 §6.1，已修复；修复后该形状 grid 加倍，数字需重测）。
 - FA3 包仅 forward（`flash_attn_3` 的 backward 抛 NotImplementedError），未能测 fwd+bwd。
 
 ## 5. 是否能升级 FA2 / 适配 FA4
@@ -117,7 +117,7 @@ Mars 与 H100 的绝对 TFLOPS 差距来自峰值本身（240 vs 989 = 0.24×）
 ### 5.1 升级 FA2
 
 - 上游 FA2 最新为 **v2.8.3.post2**（当前移植基线 2.6.3）。升级收益主要是 bug 修复与新特性（如滑动窗口/softcap 的边界修复、对长序列的优化），而非根本性能架构变化；上游 FA2 与 2.6.3 的 kernel 代码路径基本一致。
-- 建议：**先修 s=8192/d=128/non-causal 反向缺陷**（已定位到形状，见 §6.1），再评估升级 2.8.x。升级 2.8.x 需要重新预编译 442 个 kernel（重资源），应作为独立里程碑排期。
+- 建议：**s=8192/d=128/non-causal 反向缺陷已修复并真机 A/B 验证**（§6.1）。升级评估结论：**v2.7.6 不存在**（2.7.x 止于 v2.7.4.post1）；2.7.4/2.8.3 的公开 Python API 与 2.6.3 逐字节一致，上游改动全部位于 Mars 不运行的 SM80 CUTLASS 层（Mars 运行 htcore kernel，各版本逐字节一致）→ **升级无性能收益，维持 2.6.3 基线 + 采纳反向修复**。
 - 性能上无需为升级而升级：当前 FA2 已与原生 SDPA 持平，d=128 达到理论峰值 42%。
 
 ### 5.2 适配 FA4
@@ -148,7 +148,17 @@ Mars 与 H100 的绝对 TFLOPS 差距来自峰值本身（240 vs 989 = 0.24×）
 - 复现性：6/6 次稳定复现（同 seed 同结果）；与梯度类型无关。
 - **影响**：任何训练/微调在 `seqlen=8192, head_dim=128, non-causal` 会产生错误梯度；该形状的 fwd+bwd 性能数字无意义（应作废）。
 
-**可能原因（需进一步验证）**：8192 时 `num_splits`/tile scheduler 选择到某个 split-KV 或特定 kernel 实例化档位（8192/128=64 tiles），触发该档位的边界条件（如 dq 累加归约只在特定 tile 数下出错）。可查 `flash_attn` 的 `flash_bwd_kernel` 实例化列表（`csrc/flash_attn/src`）与 d=128/s=8192 的 `num_splits` 选择逻辑。
+**根因（已确认，非上游 bug——本移植 dispatch 层）**：
+1. `flash_launch_parameter.cpp::flash_bwd_compute_launch_parameter<htcore1000>` 对 `seqlen_q==seqlen_k==8192 && d==128` **无条件**置 `is_balance=true`（不区分 causal）；`flash_bwd96_work_balance` 仅对 `headdim==96` 返回 true，故 d=128 的该标志完全来自这条 override。
+2. `is_balance=true` 使 `run_flash_bwd_seqk_parallel` 把 grid 折半（`num_n_block/2` 个 CTA，每 CTA 预期处理两个 n-block）。
+3. 但 kernel 的配对路径由模板门控：`BALANCE_SWITCH((!Is_deterministic && Is_causal), is_balance, IsBalance, ...)` → **non-causal 时 `IsBalance=false`**，每 CTA 只处理一个 n-block。
+4. 结果：non-causal s=8192/d=128 只计算了 n-block `[0, N/2)`——dk/dv 后半从未写入（未初始化 → 垃圾/non-finite、重跑漂移），dq 丢失一半原子贡献（相对误差 √0.5≈0.71）。causal 正常（配对生效）、其他 seqlen/dim 正常（无 override）、fp16 溢出而 bf16 有限、非确定性——全部解释。varlen 同中招（`max_seqlen_q` 会传入 `params.seqlen_q`）。
+
+**修复（一行 host 补丁）**：override 加 `&& params.is_causal` 门控。只影响已损形状（改为全 grid，行为等同已验证正确的 s=4096 non-causal）；causal s=8192 及其余所有形状逐位不变。纯 host 静态库改动，无需重编 kernel。
+
+**真机 A/B 验证（同 2.7.4.post1 wheel 谱系，隔离安装）**：
+- 未修复：**7/12 PASS** —— 5 个失败项全部为 s=8192/d=128/non-causal（含 varlen `[8192]`），dq≈0.72、dk/dv 垃圾或 non-finite、重跑漂移。
+- 修复后：**12/12 PASS** —— bug 形状 fp16/bf16 误差回到 ~3e-4，重跑一致（非确定性消失）；causal、s=4096/16384、d=64、b=2/h=16、varlen 混合长度对照全部不变。
 
 ### 6.2 FA3 d=64 性能回退
 
