@@ -61,6 +61,8 @@ python tools/test_fa_subs.py   # 四子包冒烟（fused_dense/xentropy/layer_no
 测试条件：Mars GPU 真卡；主包前向（causal/non-causal）、反向梯度与 bf16 同参考注意力
 在精度内一致（fp16/bf16）；逐项测试数据在 [AGENTS.md](AGENTS.md)。
 
+性能基准（对照原生 SDPA 与 flash_attn_3）见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
+
 ## 运行
 
 部署、Demo、模型与算子性能信息见 [AGENTS.md](AGENTS.md)。

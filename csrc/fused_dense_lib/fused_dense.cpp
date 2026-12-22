@@ -183,7 +183,7 @@ std::vector<at::Tensor> bias_act_linear_dgrad_bgrad(
   at::cuda::CUDAGuard device_guard{(char)weight.get_device()};
 
   // Mars stack note: hcblasLt's DGELU_BGRAD / DRELU_BGRAD epilogues return
-  // incorrect results on Mars X201 (verified against PyTorch autograd for
+  // incorrect results on Mars GPU (verified against PyTorch autograd for
   // fp16/bf16, square and non-square shapes), so the fused dgrad+bgrad is
   // computed with ATen ops instead:
   //   dz      = d_output * act'(pre_act)  (elementwise)

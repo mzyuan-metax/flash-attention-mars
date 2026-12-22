@@ -80,6 +80,8 @@ python setup.py bdist_wheel
 
 ## 5. 已知问题与规避（实机编译总结）
 
+> 性能缺陷（FA2 反向 s=8192/d=128/non-causal 梯度错误）见 §6.1；修复前不建议在训练中使用该形状组合。
+
 1. **htcc 无 GPU 挂起**：htcc 编译时探测 native 架构，无 GPU 且 `HTCC_TOOLCHAIN_PROGRAM_TIMEOUT<=0`（无限）会挂起。
    → 规避：`export HTCC_TOOLCHAIN_PROGRAM_TIMEOUT=3`。
 2. **mock nvcc**：`~/cu-bridge/CUDA_DIR/bin/nvcc` 是 mock（仅过 cmake 探测，不真编译）。
@@ -96,6 +98,17 @@ python setup.py bdist_wheel
 - ✅ **全量 442 kernel 编译通过**（大内存真卡机，`htcore1000` + `htcore1500`，`KERNEL_EXIT=0`）。
 - ✅ **`setup.py bdist_wheel` 产出 wheel**（`WHEEL_EXIT=0`，含 `flash_attn_2_cuda` 扩展）。
 - ✅ **真卡功能测试通过**：Mars GPU 上前向（non-causal/causal）、反向梯度、bf16 与参考注意力 `softmax(QKᵀ/√d)V` 在精度内一致（fp16 `max|diff|≈5e-4`）。
+
+## 6.1 性能基准（2026-12-22 真卡）
+
+全网格同上游 `bench_sm90.py` 口径：head_dim 64/128、hidden 2048（heads=2048/d）、seqlen 512–16384、batch=16384/seqlen、causal 开/关、fp16/bf16；fwd TFLOPS = 4·b·s²·heads·d / t（causal 折半），fwd+bwd = 3.5×fwd。
+
+- **FA2 前向与原生 SDPA 持平**：48 个形状点差值 -3.1 ~ +1.0 TFLOPS（均值 -0.56）。
+- **FA2 峰值**：d=128 non-causal 102.3 TFLOPS（fp16，s=16384）、causal 102.5；d=64 93.9。fp16 与 bf16 差异 <3%。
+- **FA3（厂商预编译二进制 `flash_attn_3_cuda.so`）**：d=128 non-causal 136.0 TFLOPS（+33% vs FA2）；d=64 显著更慢（40–102，比 FA2 低 10–50%），其 kernel trait 选择对 d=64 非最优。
+- **fwd+bwd**：d=64 约 43–85 TFLOPS；d=128 causal 约 47–105 TFLOPS。
+- **缺陷（已定位）**：FA2 反向在 **s=8192、d=128、non-causal** 下梯度错误（fp16/bf16 均：q 误差 0.72、k/v 误差 ~1.0，部分 non-finite），6 次稳定复现；其余形状（4096–16384、causal）反向误差 ≈3e-4（fp16）/2.3e-3（bf16）。该形状的 fwd+bwd 性能数字无效。
+- 完整数据与分析：`docs/PERFORMANCE.md`（含与上游 H100/A100 的口径对照）、`docs/fa2_fa3_mars_benchmark.svg`。
 
 ## 7. 相关技能
 
@@ -136,10 +149,10 @@ cd csrc/<子包> && python setup.py bdist_wheel -d <输出目录>
 ### 8.2 Mars 栈适配（仅 fused_dense_lib 需要改动）
 
 1. **hcBLAS 版本编码**：`hcblas.h` 的 `HCBLAS_VERSION = MAJOR*10+MINOR`（如 10），与 cuBLAS 的 `MAJOR*10000+…` 编码不可比；原 `#if CUBLAS_VERSION >= 11600` 会把整个 cublasLt 融合路径预处理掉，导致 `linear_act_forward` 恒失败。→ 改为 `#if defined(CUBLAS_VERSION)`（hcblasLt epilogue API 由 cu-bridge 提供，RELU/GELU(±BIAS/AUX) epilogue 实测可用）。
-2. **`bias_act_linear_dgrad_bgrad`**：hcblasLt 的 `DGELU_BGRAD`/`DRELU_BGRAD` epilogue 在 Mars X201 上返回错误结果（实测与 autograd max|diff|≈2.1，与形状无关）。→ 改为 ATen 实现：逐元素 `act'(pre_act)` → `at::mm(dz, weight)` → `dz.sum(0)`；relu 的 pre_act 位掩码布局实测为行主序 [B, out_features]、字节内 LSB-first。同时修正 pre_act 形状检查（上游误写 `in_features`，实际形状为 `[B, out_features]` / `[B, out_features/8]`），返回的 `d_bias` 形状为 `[out_features]`。
+2. **`bias_act_linear_dgrad_bgrad`**：hcblasLt 的 `DGELU_BGRAD`/`DRELU_BGRAD` epilogue 在 Mars GPU 上返回错误结果（实测与 autograd max|diff|≈2.1，与形状无关）。→ 改为 ATen 实现：逐元素 `act'(pre_act)` → `at::mm(dz, weight)` → `dz.sum(0)`；relu 的 pre_act 位掩码布局实测为行主序 [B, out_features]、字节内 LSB-first。同时修正 pre_act 形状检查（上游误写 `in_features`，实际形状为 `[B, out_features]` / `[B, out_features/8]`），返回的 `d_bias` 形状为 `[out_features]`。
 3. GELU epilogue 与 torch `F.gelu(..., approximate="tanh")` 一致（实测吻合）。
 
-### 8.3 真卡冒烟验证（Mars X201，fp16/bf16 vs torch 参考）
+### 8.3 真卡冒烟验证（Mars GPU，fp16/bf16 vs torch 参考）
 
 测试脚本 `tools/test_fa_subs.py`（`python test_fa_subs.py [子包 ...]`，缺省跑全部），50/50 全通过：
 

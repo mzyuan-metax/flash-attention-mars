@@ -1,6 +1,6 @@
 # Smoke tests for the 4 standalone sub-package wheels of flash-attention-mars:
 #   fused_dense_lib / xentropy_cuda_lib / dropout_layer_norm / rotary_emb
-# Each test compares the fused CUDA op against a pure-torch reference on a Mars X201 GPU.
+# Each test compares the fused CUDA op against a pure-torch reference on a Mars GPU.
 import sys
 import torch
 import torch.nn.functional as F
