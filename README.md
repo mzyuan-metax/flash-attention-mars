@@ -8,8 +8,7 @@ FlashAttention-2 算法与接口，完成到 hpcc 工具链（`htcc` 编译器 +
 的适配，并已在真实 Mars GPU 上完成编译与功能验证。
 
 > 上游源：[Dao-AILab/flash-attention](https://github.com/Dao-AILab/flash-attention)（BSD-3-Clause）。
-> **Mars 版本**：`flash-attention2.6.3-hpcc3.10.2.6`——
-> 本仓发布版本标识；其余版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
+> **版本线**：`2.6.3`（见 tags 与 [AGENTS.md](AGENTS.md)）；SDK 版本口径在 AGENTS.md。
 
 ## 特性
 

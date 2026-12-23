@@ -17,7 +17,7 @@ Requirements:
 - Linux.
 - HPCC SDK(software development toolkit).
 - hcPytorch2.0 and above. Conda virtual environment is highly recommended.
-- cu-bridge(Need to install **separately** after hpcc2.33.0)
+- cu-bridge (installed separately with the HPCC SDK)
 - PyYAML(For run kernel generator)
 
 ### Set environment variables
