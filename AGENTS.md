@@ -28,6 +28,9 @@
 - `tools/generator/full_kernels/htcore1000|htcore1500/` — **预生成 GPU kernel**（fwd/bwd 共 **442** 个 `.cpp`）
 - `capi/` — C API
 - `CMakeLists.txt`、`Makefile`、`setup.py` — 构建系统
+- `mars/` — 移植新增统一目录：`PROMPT.md`（安装运行提示词）、`DEPS.md`（依赖单一事实源）、
+  `reports/`（测试报告 + 五类覆盖清单 + `charts/` SVG）、`tests/`（测试代码副本，
+  与 `tools/` 同源）、`scripts/install_deps.sh`（离线感知依赖安装）
 
 ## 4. 构建指南
 
@@ -112,7 +115,11 @@ python setup.py bdist_wheel
 - **根因（Mars 移植 dispatch 层，非上游 bug）**：`flash_launch_parameter.cpp::flash_bwd_compute_launch_parameter<htcore1000>` 对 `seqlen_q==seqlen_k==8192 && d==128` **无条件**置 `is_balance=true`（不区分 causal），随后 `run_flash_bwd_seqk_parallel` 把 grid 折半（`num_n_block/2` 个 CTA）；但 kernel 的 paired-n-block 路径由模板 `BALANCE_SWITCH((!Is_deterministic && Is_causal), ...)` 门控——**non-causal 时 `IsBalance=false`，每 CTA 只处理一个 n-block**，于是 n-block 后半段 `[N/2, N)` 从未被计算：dk/dv 后半未写入（未初始化 → 垃圾/non-finite），dq 丢失一半原子贡献（相对误差 √0.5≈0.71）。causal 正常（配对生效）、其他 seqlen/dim 正常（无 override）、fp16 溢出而 bf16 保持有限、非确定性——全部得到解释。`flash_bwd96_work_balance` 仅对 `headdim==96` 返回 true，故 d=128 的 `is_balance=true` 完全来自该 override。
 - **修复（一行 host 补丁，`csrc/flash_attn/flash_run/flash_launch_parameter.cpp`）**：给 override 加 `&& params.is_causal` 门控（balance 配对是 causal 的负载均衡优化；non-causal 的 n-block 本就均匀）。**只影响已损的 non-causal s=8192/d=128 形状**（改为全 grid，行为等同已验证正确的 s=4096 non-causal）；causal s=8192 及其余所有形状逐位不变。纯 host 静态库改动，**无需重编 kernel**。
 - **验证状态：真机 A/B 通过。** 同一 2.7.4.post1 wheel 谱系的未修复构建为 **7/12 PASS**，5 个失败项全部属于 s=8192/d=128/non-causal（含 varlen `[8192]`）；应用修复并只重编 host dispatch 后为 **12/12 PASS**。覆盖 bug 形状 fp16+bf16、causal、s=4096/16384、d=64、b=2/h=16、varlen `[8192]` 与混合长度；修复后的失败形状重跑结果一致，非确定性消失。
-- 完整数据与分析：`docs/PERFORMANCE.md`（含与上游 H100/A100 的口径对照）、`docs/fa2_fa3_mars_benchmark.svg`。
+- 完整数据与分析：`mars/reports/PERFORMANCE.md`（含与上游 H100/A100 的口径对照）、
+  `mars/reports/charts/fa2_fa3_mars_benchmark.svg`；跨实现分析图表（SVG）见
+  `mars/reports/charts/`（attn_forward_vs_seqlen / attn_peak_comparison /
+  fa3_versions_comparison，生成脚本在维护工作区 `fa-mars-bench/gen_charts.py`，
+  数据源 `cross_parsed.json`）。
 
 ## 7. 相关技能
 

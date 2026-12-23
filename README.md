@@ -1,6 +1,6 @@
 # flash-attention-mars
 
-## 概述
+## 1. 概述
 
 FlashAttention-2 是高效精确注意力实现：IO-aware、训练可用，以分块与 work partitioning
 提升注意力计算效率。本仓库是其 Mars HTHPCC（hpcc）源码移植版：保持
@@ -8,9 +8,18 @@ FlashAttention-2 算法与接口，完成到 hpcc 工具链（`htcc` 编译器 +
 的适配，并已在真实 Mars GPU 上完成编译与功能验证。
 
 > 上游源：[Dao-AILab/flash-attention](https://github.com/Dao-AILab/flash-attention)（BSD-3-Clause）。
-> **版本线**：`2.6.3`（见 tags 与 [AGENTS.md](AGENTS.md)）；SDK 版本口径在 AGENTS.md。
 
-## 特性
+### 版本
+
+| 分支 | 版本 | 特性要点 |
+|---|---|---|
+| `main` | 2.6.3 | 当前版本线：完整移植 + 442 kernel 全量编译 + 真卡功能验证 + 四子包 |
+| `2.25.2` | 2.25.2 | 源线存档 |
+
+> 版本线与发布标识（含 SDK 版本）见 [AGENTS.md](AGENTS.md) 与 tags；本节只记上游版本，
+> README 全文不出现 SDK 版本号。
+
+## 2. 特性
 
 **支持**：
 - 前向（causal/non-causal）与反向梯度：fp16/bf16 与参考注意力 `softmax(QKᵀ/√d)V`
@@ -23,7 +32,7 @@ FlashAttention-2 算法与接口，完成到 hpcc 工具链（`htcc` 编译器 +
   - `dropout_layer_norm`：Dropout + LayerNorm 融合
   - `rotary_emb`：旋转位置编码 apply_rotary（前向/反向）
 
-**不支持 / 已知限制**：
+**不支持 / 已知限制**（逐项清单与原因见 [mars/reports/ops-coverage.md](mars/reports/ops-coverage.md)）：
 - fp8 注意力不支持：FA2 无 fp8 kernel，传入 fp8 被运行时门控拒绝（报错文案与参照实现一致）
 - hcblasLt 的 `DGELU_BGRAD`/`DRELU_BGRAD` epilogue 不可用，已用 ATen 路径绕过
   （数值对齐 autograd，但该入口失去单 kernel 融合收益）
@@ -31,18 +40,46 @@ FlashAttention-2 算法与接口，完成到 hpcc 工具链（`htcc` 编译器 +
   其它宽度需新增 kernel 文件
 - 四个子包不发独立仓库，属本仓库子包
 
-**分支与版本特性**：
+## 3. 功能
 
-| 分支 | 版本 | 特性要点 |
+核心能力：
+- 训练级精确注意力算子（fwd+bwd，varlen / kvcache / MQA / GQA / sliding window /
+  softcap / alibi / deterministic）
+- 融合算子子包（fused dense / xentropy / dropout+layernorm / rotary）独立 wheel
+- 预生成 kernel 静态库（免运行时 JIT），C API 面
+
+**测试覆盖**（项目有什么测什么；逐项数据见 [AGENTS.md](AGENTS.md) §6/§8.3）：
+
+| 覆盖类别 | 覆盖率 | 清单 |
 |---|---|---|
-| `main` | 2.6.3 | 当前版本线：完整移植 + 442 kernel 全量编译 + 真卡功能验证 + 四子包 |
-| `2.25.2` | 2.25.2 | 源线存档 |
+| 算子 | 10/14 | [ops-coverage.md](mars/reports/ops-coverage.md) |
+| 函数 API | 8/8 | [api-coverage.md](mars/reports/api-coverage.md) |
 
-## 编译
+> 命令行参数 / 服务 API / Web 界面：不适用（算子库，无对应形态）。
+> 不支持项与原因（硬件门控/编译器缺口/上游未实现/有意裁剪）见各清单文件。
+
+**性能概要**（Mars GPU 真机，与原生 SDPA 及 flash_attn_3 对照；全网格数据见
+[mars/reports/PERFORMANCE.md](mars/reports/PERFORMANCE.md)）：
+FA2 前向与原生 SDPA 持平（48 形状点差值 -3.1 ~ +1.0 TFLOPS）；d=128 峰值
+**102.3 TFLOPS**（fp16）。图表：
+[前向速度 vs 序列长度](mars/reports/charts/attn_forward_vs_seqlen.svg) ·
+[跨实现峰值对比](mars/reports/charts/attn_peak_comparison.svg) ·
+[FA2/FA3 基准图](mars/reports/charts/fa2_fa3_mars_benchmark.svg)。
+FA4：N/A（CuTeDSL 实现仅面向 Hopper/Blackwell，Mars GPU 无可运行形态；
+分析见 [FA4_STANDALONE_AND_RUST_ANALYSIS.md](mars/reports/FA4_STANDALONE_AND_RUST_ANALYSIS.md)）。
+
+## 4. 提示词
+
+安装与运行提示词（环境检测 → 下载源码 → 编译 → 安装 → 运行 Demo），见
+[mars/PROMPT.md](mars/PROMPT.md)。
+
+> 本节不内联提示词正文；完整提示词（规范、精简）在 `mars/PROMPT.md`。
+
+## 5. 编译
 
 前置条件：HPCC SDK（`htcc` + `tools/cu-bridge`）、Mars 版 PyTorch（建议隔离环境）、
 cmake/ninja/make；kernel 预编译为内存重型步骤，并行度须匹配物理内存；
-完整环境与包装目录见 AGENTS.md。
+完整环境与包装目录见 [AGENTS.md](AGENTS.md) §4。
 
 ```bash
 make kernel MHA_NUM_JOBS=<并行度>   # GPU kernel 预编译（内存重型，并行度按物理内存调整）
@@ -51,22 +88,58 @@ python setup.py bdist_wheel
 
 完整构建环境、依赖与实机注意事项见 [AGENTS.md](AGENTS.md)。
 
-## 验证
+## 6. 验证
 
 ```bash
-python tools/test_fa_subs.py   # 四子包冒烟（fused_dense/xentropy/layer_norm/rotary）
+python mars/tests/test_fa_subs.py   # 四子包冒烟（fused_dense/xentropy/layer_norm/rotary）50/50
 ```
 
 测试条件：Mars GPU 真卡；主包前向（causal/non-causal）、反向梯度与 bf16 同参考注意力
-在精度内一致（fp16/bf16）；逐项测试数据在 [AGENTS.md](AGENTS.md)。
+在精度内一致（fp16/bf16）；测试代码同步存于 `mars/tests/`（与根目录 `tools/` 同源，
+可一键复现）；逐项测试数据在 [AGENTS.md](AGENTS.md) §6，覆盖率清单在
+[mars/reports/](mars/reports/)。
 
-性能基准（对照原生 SDPA 与 flash_attn_3）见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
+## 7. 运行（Demo）
 
-## 运行
+```bash
+python - <<'EOF'
+import torch
+from flash_attn import flash_attn_func
+q = torch.randn(1, 128, 8, 64, dtype=torch.float16, device="cuda", requires_grad=True)
+k = torch.randn(1, 128, 8, 64, dtype=torch.float16, device="cuda", requires_grad=True)
+v = torch.randn(1, 128, 8, 64, dtype=torch.float16, device="cuda", requires_grad=True)
+out = flash_attn_func(q, k, v, causal=True)
+out.sum().backward()
+print(out.shape, q.grad.shape)   # [1,128,8,64]
+EOF
+```
 
-部署、Demo、模型与算子性能信息见 [AGENTS.md](AGENTS.md)。
+- Demo 案例：上述 dense fwd+bwd；训练示例见 `examples/` 与 `training/`（上游结构保留）
+- 算子性能：全网格 TFLOPS 与对照见 [mars/reports/PERFORMANCE.md](mars/reports/PERFORMANCE.md)；
+  跨实现对比（原生 SDPA / hcTriton / TileLang / FA2 / FA3）见
+  [CROSS_IMPL_ATTENTION_BENCH_MARS.md](mars/reports/CROSS_IMPL_ATTENTION_BENCH_MARS.md)
+- 部署与环境建法见 [AGENTS.md](AGENTS.md)
 
-## Release 情况
+## 8. Requirements
+
+**硬件**：Mars GPU（kernel 预编译建议 ≥32GB 内存机器，见 [AGENTS.md](AGENTS.md) §4.5）。
+
+**软件门槛**：HTHPCC SDK ≥ 3.10.2.6（最低版本约束；确切构建版本见
+[AGENTS.md](AGENTS.md)）；Linux；Python ≥ 3.7；cu-bridge（随 SDK）。
+
+**关键依赖**（完整精确版本见依赖文件，安装见 `mars/scripts/install_deps.sh`）：
+
+| 依赖 | 版本 | 说明 |
+|---|---|---|
+| torch | 2.13（Mars HTHPCC 构建） | 张量与运行时（torch.cuda 映射 hc_runtime） |
+| einops / packaging / ninja / PyYAML | — | 运行/构建期工具 |
+| cmake / ninja / make / gcc | — | 构建工具链 |
+| hcblas / hctlass / hcruntime（SDK 组件） | 随 HTHPCC SDK | kernel 链接库（out-of-band，不经 pip） |
+
+依赖文件：[mars/DEPS.md](mars/DEPS.md)（C++/混合项目）；
+安装脚本：[mars/scripts/install_deps.sh](mars/scripts/install_deps.sh)（离线感知）。
+
+## 9. Release 情况
 
 各版本以 tag 发布，预编译 wheel 见附件；见 [Releases](../../releases) 页。
 许可与引用：见 [LICENSE](LICENSE)（BSD-3-Clause）。若对您的研究有帮助，请引用原始工作：
