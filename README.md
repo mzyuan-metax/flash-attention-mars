@@ -58,13 +58,22 @@ FlashAttention-2 算法与接口，完成到 hpcc 工具链（`htcc` 编译器 +
 > 命令行参数 / 服务 API / Web 界面：不适用（算子库，无对应形态）。
 > 不支持项与原因（硬件门控/编译器缺口/上游未实现/有意裁剪）见各清单文件。
 
-**性能概要**（Mars GPU 真机，与原生 SDPA 及 flash_attn_3 对照；全网格数据见
-[mars/reports/PERFORMANCE.md](mars/reports/PERFORMANCE.md)）：
-FA2 前向与原生 SDPA 持平（48 形状点差值 -3.1 ~ +1.0 TFLOPS）；d=128 峰值
-**102.3 TFLOPS**（fp16）。图表：
-[前向速度 vs 序列长度](mars/reports/charts/attn_forward_vs_seqlen.svg) ·
-[跨实现峰值对比](mars/reports/charts/attn_peak_comparison.svg) ·
+**性能概要**（Mars GPU 真机，与原生 SDPA 及 flash_attn_3 对照）：
+
+**总图（跨实现峰值对比）**——所有实现的峰值 TFLOPS 一张图看清：
+
+![attn_peak_comparison](mars/reports/charts/attn_peak_comparison.svg)
+
+1. **本包（FA2）d=128 峰值 102.3 TFLOPS**（fp16），d=64 峰值 93.9
+2. **与原生 SDPA 持平**：48 形状点差值 -3.1 ~ +1.0 TFLOPS（输出逐位一致，同源 flash 内核）
+3. **FA3（HCFLASH）146.2 TFLOPS** 为 FA2 的 1.43×；**厂商 FA3 二进制 d=64 有回退**
+4. **fwd+bwd**：d=64 约 43–85 TFLOPS；d=128 causal 约 47–105 TFLOPS
+5. **反向缺陷已修复**（s=8192/d=128/non-causal；未修复 7/12 → 修复后 12/12 PASS）
+
+全网格数据：[mars/reports/PERFORMANCE.md](mars/reports/PERFORMANCE.md)。
+更多图表：[前向速度 vs 序列长度](mars/reports/charts/attn_forward_vs_seqlen.svg) ·
 [FA2/FA3 基准图](mars/reports/charts/fa2_fa3_mars_benchmark.svg)。
+
 FA4：上游 CuTeDSL 实现仅面向 Hopper/Blackwell，Mars GPU 无可运行形态；**但 Mars 已在
 `mars-hctlass-dsl` 的 `fa4/` 子包中给出 FA4 公共 API 的独立 Mars kernel 实现**
 （`flash_attn_4_mars`，hctlass/cute + htcc，真卡 47/47 PASS，最佳 7.79 TFLOPS），
