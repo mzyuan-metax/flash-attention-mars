@@ -72,8 +72,11 @@ FlashAttention-2 算法与接口，完成到 hpcc 工具链（`htcc` 编译器 +
 6. **反向缺陷已修复**（s=8192/d=128/non-causal；未修复 7/12 → 修复后 12/12 PASS）
 
 全网格数据：[mars/reports/PERFORMANCE.md](mars/reports/PERFORMANCE.md)；dispatch 调优详情：[mars/reports/FA2_FWD_DISPATCH_TUNING.md](mars/reports/FA2_FWD_DISPATCH_TUNING.md)。
-更多图表：[前向速度 vs 序列长度](mars/reports/charts/attn_forward_vs_seqlen.svg) ·
-[FA2/FA3 基准图](mars/reports/charts/fa2_fa3_mars_benchmark.svg)。
+更多图表：[四实现速度 vs 序列长度](mars/reports/charts/attn_4way_vs_seqlen.svg) ·
+[四实现峰值/均值对比](mars/reports/charts/attn_4way_peak_mean.svg) ·
+[前向速度 vs 序列长度](mars/reports/charts/attn_forward_vs_seqlen.svg)。
+四实现完整对比报告：[FA2_FA3_4WAY_REPORT.md](mars/reports/FA2_FA3_4WAY_REPORT.md)
+（FA2-Mars / Torch SDPA / FA3-Mars HCFLASH / 厂商 FA3 二进制）。
 
 FA4：上游 CuTeDSL 实现仅面向 Hopper/Blackwell，Mars GPU 无可运行形态；**但 Mars 已在
 `mars-hctlass-dsl` 的 `fa4/` 子包中给出 FA4 公共 API 的独立 Mars kernel 实现**
