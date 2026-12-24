@@ -27,4 +27,5 @@
 | ② Mars 平台技能 | `mars-hpcc-gpu-specs` | host dispatch 选优与 grid 维度顺序调优的通用模式（纯 host 改动、env 可回退）；grid 粗扫易误判须多点重复测量 | 2026-12-24 |
 
 > 注：本会话沙箱对 `~/.dsh/skills/` 与资产库 `mars-hpcc-agents` 为只读，技能更新草稿已备好
-> （维护工作区 `fa-mars-bench/skill-feedback/`），待有写权限时同步并登记 CHANGELOG。
+> 已于技能可写开放后正式双写同步：项目技能 `mars-hpcc-flash-attention` 与平台技能 `mars-hpcc-gpu-specs`（优化指南 §14）已更新，
+> 并同步至 `~/.dsh/skills/` 与资产库 `mars-hpcc-agents`（提交 `6a52c09`、`637f7f6` 及 CHANGELOG 登记）。
