@@ -64,11 +64,12 @@ FlashAttention-2 算法与接口，完成到 hpcc 工具链（`htcc` 编译器 +
 
 ![attn_peak_comparison](mars/reports/charts/attn_peak_comparison.svg)
 
-1. **本包（FA2）前向 dispatch 调优后 d=128 峰值 140.3 TFLOPS**（fp16，non-causal）/ **140.9**（causal），d=64 峰值 **110.8**
-2. **调优前（m64n64 默认）为 102.3 / 93.9**——host dispatch 按已编译 config 选优，**+38%（d=128）/ +18%（d=64）**
-3. **已追平/略超厂商 FA3 二进制（136.0）**，接近 HCFLASH 库（145）；与原生 SDPA 同源、调优前持平
-4. **fwd+bwd 调优后**：d=128 最高 **126.0** TFLOPS（S16384）/ d=64 **84.9**（S4096）——反向默认也切到选优 config（+12~36%）
-5. **反向缺陷已修复**（s=8192/d=128/non-causal；未修复 7/12 → 修复后 12/12 PASS）
+1. **本包（FA2）前向 dispatch 调优后 d=128 峰值 140.9 TFLOPS**（fp16，causal）/ 137.1（non-causal），d=64 峰值 **111.2**
+2. **调优前（m64n64 默认）为 102.3 / 93.9**——host dispatch 按 config + grid 布局选优，**+38%（d=128）/ +18%（d=64）**
+3. **已对齐厂商 HCFLASH 库**：d=128 均值比 **1.001×**（19/24 点 ≥0.99×），d=64 **领先 12.5%**；峰值 140.9 vs 143.8
+4. **反超原生 SDPA 与厂商 FA3 二进制**：vs SDPA 均值 **1.14×**（24/24 全胜）、vs FA3 **1.39×**
+5. **fwd+bwd 调优后**：d=128 最高 **126.0** TFLOPS（S16384）/ d=64 **84.9**（S4096）——反向默认切选优 config（+12~36%）
+6. **反向缺陷已修复**（s=8192/d=128/non-causal；未修复 7/12 → 修复后 12/12 PASS）
 
 全网格数据：[mars/reports/PERFORMANCE.md](mars/reports/PERFORMANCE.md)；dispatch 调优详情：[mars/reports/FA2_FWD_DISPATCH_TUNING.md](mars/reports/FA2_FWD_DISPATCH_TUNING.md)。
 更多图表：[前向速度 vs 序列长度](mars/reports/charts/attn_forward_vs_seqlen.svg) ·

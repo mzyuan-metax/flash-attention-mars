@@ -92,6 +92,13 @@ void flash_fwd_compute_launch_parameter(
         const int block_n,
         hcFlashAttn::Flash_launch_params &launch_params){
 
+    // Tuned default grid layout (Mars GPU sweep over block_type 0..5, 24 shapes):
+    // block_type 4 (grid (b, h, m_block)) averages 111.2 TFLOPS vs 101.9 for the
+    // previous block_type 5, and is the clear winner on causal shapes
+    // (d=128 causal s=1024: 79.3 -> 101.9). See mars/reports/FA2_FWD_DISPATCH_TUNING.md.
+    if ((headdim == 64 || headdim == 128) && launch_params.block_type == 5) {
+        launch_params.block_type = 4;
+    }
     // Over-write grid type by env-variable
     int block_type = get_grid_type("MHA_DEBUG_FWD_GTYPE", launch_params.block_type);
     launch_params.block_type = block_type;

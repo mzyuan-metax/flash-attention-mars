@@ -1,0 +1,28 @@
+# Same-process controlled head-to-head: FA2-Mars (tuned, grid gtype=4) vs vendor HCFLASH
+# Dec 24 2026, Mars GPU1, torch 2.13, fp16; FA2 src = fa-build (2.6.3 + tuning),
+# HCFLASH = flash_attn_3 ctypes binding over /opt/hpcc/lib/libhcFlashAttn.so
+shape | FA2 | HCFLASH | ratio
+D64 c0 S512: 75.6 53.5 1.41x
+D64 c1 S512: 48.4 37.3 1.30x
+D64 c0 S1024: 90.7 70.6 1.28x
+D64 c1 S1024: 69.3 57.0 1.22x
+D64 c0 S2048: 100.2 93.2 1.07x
+D64 c1 S2048: 86.8 78.5 1.11x
+D64 c0 S4096: 106.0 102.4 1.03x
+D64 c1 S4096: 98.3 94.6 1.04x
+D64 c0 S8192: 106.6 105.1 1.01x
+D64 c1 S8192: 109.7 108.9 1.01x
+D64 c0 S16384: 111.2 109.9 1.01x
+D64 c1 S16384: 108.8 109.3 1.00x
+D128 c0 S512: 84.7 81.2 1.04x
+D128 c1 S512: 54.9 50.9 1.08x
+D128 c0 S1024: 107.2 104.9 1.02x
+D128 c1 S1024: 79.1 87.1 0.91x
+D128 c0 S2048: 122.6 121.4 1.01x
+D128 c1 S2048: 102.8 102.5 1.00x
+D128 c0 S4096: 131.1 131.0 1.00x
+D128 c1 S4096: 119.9 121.2 0.99x
+D128 c0 S8192: 137.0 137.3 1.00x
+D128 c1 S8192: 130.9 132.8 0.99x
+D128 c0 S16384: 137.1 137.9 0.99x
+D128 c1 S16384: 140.9 143.8 0.98x

@@ -95,8 +95,30 @@ d=64 93.9 → 110.8（+18%）**。已追平/略超厂商 FA3 二进制（136 TFL
   causal d=128 显著更优（1.20–1.56×）、d=64 全面大幅领先（1.09–2.46×，FA3 d=64 有回退）。
 - 与厂商 HCFLASH 库（145 TFLOPS 峰值）相比仍有 ~6% 差距。
 
-### 4.3 仍未做
+### 4.3 grid layout 调优（新增，2026-12-24）
+
+`MHA_DEBUG_FWD_GTYPE` 控制 grid 维度映射（`block_type` 0..5 = 6 种维度顺序）。
+对 24 形状点做 6 种布局扫描（重复测 2 轮取最小）。**block_type=4（grid `(b, h, m_block)`）
+平均 111.2 TFLOPS，显著优于原默认 5（101.9）**，causal 形状收益最大
+（d=128 causal s=1024：79.3 → 101.9；s=2048：103.3 → 120.3）。
+- 已把 fwd 默认（headdim 64/128）从 5 改为 **4**（`flash_launch_parameter.cpp`，
+  `MHA_DEBUG_FWD_GTYPE` 仍可覆盖）；
+- 正确性：g4 下 24/24 形状点 fp32 对拍 PASS（fp16 ≤1e-3 / bf16 ≤9e-3）；
+  反向 `verify_grads.py` 12/12 PASS。
+
+### 4.4 与厂商 HCFLASH 对齐结论（2026-12-24 同进程受控对拍）
+
+| 指标 | FA2-Mars（调优后） | HCFLASH |
+|---|---|---|
+| 峰值 TFLOPS | **140.9** | 143.8 |
+| 均值比 d=128 | **1.001×（已对齐）** | 1.00 |
+| 均值比 d=64 | **1.125×（领先）** | 1.00 |
+
+d=128 的 24 点中 19 点 ≥0.99×（差距 ≤2%）；d=64 领先 12.5%（小 seqlen 优势大）。
+数据 `mars/reports/fa2_vs_hcflash_controlled.txt`、`FA2_VS_NATIVE_REPORT.md`。
+
+### 4.5 仍未做
 
 - split-KV 前向 selector（htcore1000 splitkv kernel 全 config 触发 Xnack/ATU trap，属已知缺口）。
-- grid layout（`MHA_DEBUG_FWD_GTYPE` 实测默认 gtype=5 最优，无额外收益）。
 - bwd 更多 config（d=128 仅 2 个已编译 config 实测；htcore1500 档未扫）。
+- d=128 causal S1024 单点 HCFLASH 略优（79.1 vs 87.1）：可对 causal 中间档位做 shape 特化。
