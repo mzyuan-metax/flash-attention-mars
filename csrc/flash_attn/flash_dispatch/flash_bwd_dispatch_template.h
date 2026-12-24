@@ -3,6 +3,7 @@
 #include <cuda.h>
 #include <set>
 #include <iostream>
+#include <cstdlib>
 #include "flash_parameter.h"
 #include "static_switch.h"
 
@@ -67,6 +68,19 @@ __inline__ FlashBwdKernels flash_bwd_kernel_select_hdim128(const Flash_bwd_param
     }
 }
 
+// ---- backward config selector (tuning layer) ----------------------------
+// MHA_BWD_CFG overrides the per-(arch, head_dim) default backward kernel
+// config for benchmarking / tuning. Valid cfg values are the switch branches
+// in run_mha_bwd_dispatch<...>.
+inline int bwd_cfg_selector() {
+    const char* v = std::getenv("MHA_BWD_CFG");
+    if (v != nullptr && v[0] != '\0') return atoi(v);
+    // Tuned default (Mars GPU sweep, head_dim 64/128): cfg 1 = m32n128 8-warp
+    // for d=128 (m16n128 for d=64) beats the historical m32n64 / m64n64 default
+    // (fwdbwd up to +36%). See mars/reports/PERFORMANCE.md.
+    return 1;
+}
+
 __inline__ FlashBwdKernels flash_bwd_kernel_select_hdim96(const Flash_bwd_params &params) {
     // when seqlen_q = 64 and seqlen_k in this set, use 16x64 can get better perf in scy case
     std::set<int> seqlen_k_set{235, 299, 363, 427, 555, 619, 683, 747, 811, 875, 939, 1195, 1323, 1643};
@@ -123,8 +137,16 @@ inline void run_mha_bwd_dispatch<64, Arch::htcore1000>(Flash_bwd_params &params,
     constexpr static int Headdim = 64;
     hcFlashAttn::Flash_launch_params launch_params;
     launch_params.performance_mode = false;
+    const int cfg = bwd_cfg_selector();
     FP16_SWITCH(!params.is_bf16, [&] {
-        Htcore1000::run_flash_bwd_template<Headdim, 64, 64, 4, 4, 1, 4, true, true, true, elem_type>(params, launch_params, stream);
+        switch (cfg) {
+        case 1:
+            Htcore1000::run_flash_bwd_template<Headdim, 16, 128, 4, 1, 1, 1, true, true, true, elem_type>(params, launch_params, stream);
+            break;
+        default:
+            Htcore1000::run_flash_bwd_template<Headdim, 64, 64, 4, 4, 1, 4, true, true, true, elem_type>(params, launch_params, stream);
+            break;
+        }
     });
 }
 
@@ -169,13 +191,21 @@ inline void run_mha_bwd_dispatch<128, Arch::htcore1000>(Flash_bwd_params &params
     constexpr static int Headdim = 128;
     hcFlashAttn::Flash_launch_params launch_params;
     launch_params.performance_mode = false;
+    const int cfg = bwd_cfg_selector();
 #ifdef __USE_128_32x32
     FP16_SWITCH(!params.is_bf16, [&] {
         Htcore1000::run_flash_bwd_template<Headdim, 32, 32, 2, 2, 2, 2, true, true, true, elem_type>(params, launch_params, stream);
     });
 #else
     FP16_SWITCH(!params.is_bf16, [&] {
-        Htcore1000::run_flash_bwd_template<Headdim, 32, 64, 4, 2, 2, 2, true, false, true, elem_type>(params, launch_params, stream);
+        switch (cfg) {
+        case 1:
+            Htcore1000::run_flash_bwd_template<Headdim, 32, 128, 8, 2, 4, 2, true, true, true, elem_type>(params, launch_params, stream);
+            break;
+        default:
+            Htcore1000::run_flash_bwd_template<Headdim, 32, 64, 4, 2, 2, 2, true, false, true, elem_type>(params, launch_params, stream);
+            break;
+        }
     });
 #endif
 }

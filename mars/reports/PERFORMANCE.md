@@ -12,7 +12,44 @@
 - 计时：`torch.cuda.synchronize()` 包裹 `perf_counter`，warm 2–3 次后取 6–12 次平均；GPU1（Mars GPU）独占，`CUDA_VISIBLE_DEVICES=1`。
 - 4 组网格（fa2_fwd / fa3_fwd / sdpa / fa2_fwdbwd）各 48 个配置，共 192 个数据点，全部完成。
 
-## 1.1 前向 dispatch 调优（2026-12-24，最新）
+## 1.1 前向 + 反向 dispatch 调优（2026-12-24，最新）
+
+### 前向
+
+Host dispatch 层新增 fwd kernel 配置选择（`MHA_FWD_CFG` 可覆盖，默认 **cfg1 = m128n64 4w**）。
+对 hdim 64/128 全部已编译 config 做 24 形状点扫描（108 测点，均 fp32 对拍 ≤1.3e-3）：
+
+| 指标 | 原默认（m64n64） | 调优后（m128n64） |
+|---|---|---|
+| d=128 non-causal 峰值 | 102.3 | **140.3**（+38%） |
+| d=128 causal 峰值 | 102.5 | **140.9**（+38%） |
+| d=64 non-causal 峰值 | 93.9 | **110.8**（+18%） |
+| d=64 causal 峰值 | 94.0 | **110.8**（+18%） |
+
+**cfg1 在 24 个形状点中 22 个最优**。已追平/略超厂商 FA3 二进制（136 TFLOPS），
+接近 HCFLASH 库（145 TFLOPS）。
+
+### 反向
+
+Host dispatch 层新增 bwd kernel 配置选择（`MHA_BWD_CFG` 可覆盖，默认 **cfg1**：
+d=128 m32n128 8w、d=64 m16n128 4w）。实测 fwdbwd TFLOPS：
+
+| 指标 | 原默认 | 调优后 | 提升 |
+|---|---|---|---|
+| d=128 c0 S4096 fwdbwd | 85.1 | **115.4** | +36% |
+| d=128 c0 S8192 fwdbwd | 95.1 | **116.7** | +23% |
+| d=128 c0 S16384 fwdbwd | 92.9 | **126.0** | +36% |
+| d=64 c0 S4096 fwdbwd | 75.6 | **84.9** | +12% |
+
+正确性：cfg1 vs cfg0 梯度逐位 maxdiff ≤1.2e-4；`verify_grads.py` **12/12 PASS**。
+
+**未做**：split-KV 前向 selector——htcore1000 的 `flash_fwd_splitkv_kernel` 在所有 config 下
+触发 `Xnack Error/ATU Fault`（与旧默认同样 trap，属已知硬件/移植缺口），已回退该 selector。
+
+详见 `mars/reports/FA2_FWD_DISPATCH_TUNING.md`；扫描数据
+`mars/reports/fa2_cfg_sweep.jsonl`；复测脚本 `mars/tests/bench_fa2_cfg_{grid,one}.py`
+（前向）与 `fa-mars-bench/bench_fa2_bwd_cfg.py`（反向）。**该结果替代本文 §3.1 的旧表**
+（旧表为 m64n64 默认下的数据）。
 
 Host dispatch 层新增 fwd kernel 配置选择（`MHA_FWD_CFG` 可覆盖，默认 **cfg1 = m128n64 4w**）。
 对 hdim 64/128 全部已编译 config 做 24 形状点扫描（108 测点，均 fp32 对拍 ≤1.3e-3）：

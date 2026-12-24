@@ -70,6 +70,15 @@ void run_flash_splitkv_fwd_template(Flash_fwd_params &params, hcFlashAttn::Flash
 }
 
 namespace hcFlashAttn {
+inline int fwd_cfg_selector(int /*headdim*/, Arch /*arch*/) {
+    const char* v = std::getenv("MHA_FWD_CFG");
+    if (v != nullptr && v[0] != '\0') return atoi(v);
+    // Tuned default (Mars GPU sweep, head_dim 64/128): cfg 1 = tile m128n64
+    // 4-warp beats the previous m64n64 default on every measured shape
+    // (up to +42% at d=128). See mars/reports/PERFORMANCE.md.
+    return 1;
+}
+
 
     template<int Headdim, Arch arch>
     inline void run_mha_fwd_splitkv_dispatch(Flash_fwd_params &params, const cudaStream_t stream) {
@@ -322,15 +331,6 @@ inline void run_mha_fwd_dispatch(Flash_fwd_params &params, cudaStream_t stream);
 // Each (arch, head_dim) dispatches to one compiled kernel config by default;
 // MHA_FWD_CFG=<n> overrides for benchmarking / tuning. Valid values per config
 // are listed in the switch branches of run_mha_fwd_dispatch.
-inline int fwd_cfg_selector(int /*headdim*/, Arch /*arch*/) {
-    const char* v = std::getenv("MHA_FWD_CFG");
-    if (v != nullptr && v[0] != '\0') return atoi(v);
-    // Tuned default (Mars GPU sweep, head_dim 64/128): cfg 1 = tile m128n64
-    // 4-warp beats the previous m64n64 default on every measured shape
-    // (up to +42% at d=128). See mars/reports/PERFORMANCE.md.
-    return 1;
-}
-
 template<>
 inline void run_mha_fwd_dispatch<0, Arch::htcore1000>(Flash_fwd_params &params, cudaStream_t stream){
     std::cerr << "Error: HDIM of fwd is set to 0. Ensure that this configuration is only used in a development environment." << std::endl;
