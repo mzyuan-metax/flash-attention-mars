@@ -108,7 +108,8 @@ python setup.py bdist_wheel
 全网格同上游 `bench_sm90.py` 口径：head_dim 64/128、hidden 2048（heads=2048/d）、seqlen 512–16384、batch=16384/seqlen、causal 开/关、fp16/bf16；fwd TFLOPS = 4·b·s²·heads·d / t（causal 折半），fwd+bwd = 3.5×fwd。
 
 - **FA2 前向与原生 SDPA 持平**：48 个形状点差值 -3.1 ~ +1.0 TFLOPS（均值 -0.56）。
-- **FA2 峰值**：d=128 non-causal 102.3 TFLOPS（fp16，s=16384）、causal 102.5；d=64 93.9。fp16 与 bf16 差异 <3%。
+- **FA2 峰值（m64n64 旧默认）**：d=128 non-causal 102.3 TFLOPS（fp16，s=16384）、causal 102.5；d=64 93.9。fp16 与 bf16 差异 <3%。
+- **前向 dispatch 调优（2026-12-24，新默认 cfg1 = m128n64 4w）**：host dispatch 新增 `fwd_cfg_selector`（`MHA_FWD_CFG` 可覆盖），对 hdim64/128 全部已编译 config 做 24 形状点扫描（108 测点，fp32 对拍 ≤1.3e-3 全通过）：**d=128 non-causal 峰值 102.3 → 140.3（+38%）、causal 102.5 → 140.9；d=64 93.9 → 110.8（+18%）**。cfg1 在 24 个形状点中 22 个最优。已追平/略超厂商 FA3 二进制（136），接近 HCFLASH 库（145）。反向 12/12 PASS 无回归。详见 `mars/reports/FA2_FWD_DISPATCH_TUNING.md`，数据 `fa2_cfg_sweep.jsonl`。
 - **FA3（厂商预编译二进制 `flash_attn_3_cuda.so`）**：d=128 non-causal 136.0 TFLOPS（+33% vs FA2）；d=64 显著更慢（40–102，比 FA2 低 10–50%），其 kernel trait 选择对 d=64 非最优。
 - **fwd+bwd**：d=64 约 43–85 TFLOPS；d=128 causal 约 47–105 TFLOPS。
 - **缺陷（已定位并修复）**：FA2 反向在 **s=8192、d=128、non-causal** 下梯度错误（fp16/bf16 均：q 误差 0.72、k/v 误差 ~1.0，部分 non-finite），6 次稳定复现；其余形状（4096–16384、causal）反向误差 ≈3e-4（fp16）/2.3e-3（bf16）。该形状的 fwd+bwd 性能数字无效。

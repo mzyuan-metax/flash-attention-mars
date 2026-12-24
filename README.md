@@ -64,13 +64,13 @@ FlashAttention-2 算法与接口，完成到 hpcc 工具链（`htcc` 编译器 +
 
 ![attn_peak_comparison](mars/reports/charts/attn_peak_comparison.svg)
 
-1. **本包（FA2）d=128 峰值 102.3 TFLOPS**（fp16），d=64 峰值 93.9
-2. **与原生 SDPA 持平**：48 形状点差值 -3.1 ~ +1.0 TFLOPS（输出逐位一致，同源 flash 内核）
-3. **FA3（HCFLASH）146.2 TFLOPS** 为 FA2 的 1.43×；**厂商 FA3 二进制 d=64 有回退**
-4. **fwd+bwd**：d=64 约 43–85 TFLOPS；d=128 causal 约 47–105 TFLOPS
+1. **本包（FA2）前向 dispatch 调优后 d=128 峰值 140.3 TFLOPS**（fp16，non-causal）/ **140.9**（causal），d=64 峰值 **110.8**
+2. **调优前（m64n64 默认）为 102.3 / 93.9**——host dispatch 按已编译 config 选优，**+38%（d=128）/ +18%（d=64）**
+3. **已追平/略超厂商 FA3 二进制（136.0）**，接近 HCFLASH 库（145）；与原生 SDPA 同源、调优前持平
+4. **fwd+bwd**：d=64 约 43–85 TFLOPS；d=128 causal 约 47–105 TFLOPS（反向 12/12 PASS）
 5. **反向缺陷已修复**（s=8192/d=128/non-causal；未修复 7/12 → 修复后 12/12 PASS）
 
-全网格数据：[mars/reports/PERFORMANCE.md](mars/reports/PERFORMANCE.md)。
+全网格数据：[mars/reports/PERFORMANCE.md](mars/reports/PERFORMANCE.md)；dispatch 调优详情：[mars/reports/FA2_FWD_DISPATCH_TUNING.md](mars/reports/FA2_FWD_DISPATCH_TUNING.md)。
 更多图表：[前向速度 vs 序列长度](mars/reports/charts/attn_forward_vs_seqlen.svg) ·
 [FA2/FA3 基准图](mars/reports/charts/fa2_fa3_mars_benchmark.svg)。
 

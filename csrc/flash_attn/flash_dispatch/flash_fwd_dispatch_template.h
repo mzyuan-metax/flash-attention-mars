@@ -6,6 +6,7 @@
 
 #include <cuda.h>
 #include <iostream>
+#include <cstdlib>
 #include "flash_parameter.h"
 #include "../utils/static_switch.h"
 #define HDIM_ALL
@@ -317,6 +318,19 @@ namespace hcFlashAttn {
 template<int Headdim, Arch arch>
 inline void run_mha_fwd_dispatch(Flash_fwd_params &params, cudaStream_t stream);
 
+// ---- forward config selector (tuning layer) -------------------------------
+// Each (arch, head_dim) dispatches to one compiled kernel config by default;
+// MHA_FWD_CFG=<n> overrides for benchmarking / tuning. Valid values per config
+// are listed in the switch branches of run_mha_fwd_dispatch.
+inline int fwd_cfg_selector(int /*headdim*/, Arch /*arch*/) {
+    const char* v = std::getenv("MHA_FWD_CFG");
+    if (v != nullptr && v[0] != '\0') return atoi(v);
+    // Tuned default (Mars GPU sweep, head_dim 64/128): cfg 1 = tile m128n64
+    // 4-warp beats the previous m64n64 default on every measured shape
+    // (up to +42% at d=128). See mars/reports/PERFORMANCE.md.
+    return 1;
+}
+
 template<>
 inline void run_mha_fwd_dispatch<0, Arch::htcore1000>(Flash_fwd_params &params, cudaStream_t stream){
     std::cerr << "Error: HDIM of fwd is set to 0. Ensure that this configuration is only used in a development environment." << std::endl;
@@ -368,8 +382,25 @@ inline void run_mha_fwd_dispatch<64, Arch::htcore1000>(Flash_fwd_params &params,
     Flash_launch_params launch_params;
     launch_params.rowblock_parallel = 0;
     launch_params.block_type = 5;
+    const int cfg = fwd_cfg_selector(64, Arch::htcore1000);
     FP16_SWITCH(!params.is_bf16, [&] {
-        Htcore1000::run_flash_fwd_template<Headdim, 64, 64, 4, true, true, elem_type>(params, launch_params, stream);
+        switch (cfg) {
+        case 1:
+            Htcore1000::run_flash_fwd_template<Headdim, 128, 64, 4, true, true, elem_type>(params, launch_params, stream);
+            break;
+        case 2:
+            Htcore1000::run_flash_fwd_template<Headdim, 128, 128, 4, true, true, elem_type>(params, launch_params, stream);
+            break;
+        case 3:
+            Htcore1000::run_flash_fwd_template<Headdim, 32, 32, 2, true, true, elem_type>(params, launch_params, stream);
+            break;
+        case 4:
+            Htcore1000::run_flash_fwd_template<Headdim, 16, 16, 1, true, true, elem_type>(params, launch_params, stream);
+            break;
+        default:
+            Htcore1000::run_flash_fwd_template<Headdim, 64, 64, 4, true, true, elem_type>(params, launch_params, stream);
+            break;
+        }
     });
 }
 
@@ -418,8 +449,22 @@ inline void run_mha_fwd_dispatch<128, Arch::htcore1000>(Flash_fwd_params &params
     Flash_launch_params launch_params;
     launch_params.rowblock_parallel = 0;
     launch_params.block_type = 5;
+    const int cfg = fwd_cfg_selector(128, Arch::htcore1000);
     FP16_SWITCH(!params.is_bf16, [&] {
-        Htcore1000::run_flash_fwd_template<Headdim, 64, 64, 4, true, true, elem_type>(params, launch_params, stream);
+        switch (cfg) {
+        case 1:
+            Htcore1000::run_flash_fwd_template<Headdim, 128, 64, 4, true, true, elem_type>(params, launch_params, stream);
+            break;
+        case 2:
+            Htcore1000::run_flash_fwd_template<Headdim, 128, 32, 4, true, true, elem_type>(params, launch_params, stream);
+            break;
+        case 3:
+            Htcore1000::run_flash_fwd_template<Headdim, 64, 32, 4, true, true, elem_type>(params, launch_params, stream);
+            break;
+        default:
+            Htcore1000::run_flash_fwd_template<Headdim, 64, 64, 4, true, true, elem_type>(params, launch_params, stream);
+            break;
+        }
     });
 }
 
