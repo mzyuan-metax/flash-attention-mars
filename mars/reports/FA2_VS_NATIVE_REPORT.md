@@ -34,12 +34,12 @@
 | D128 c1 S8192 | 130.9 | 132.8 | 0.99× |
 | D128 c1 S16384 | 140.9 | 143.8 | 0.98× |
 
-（完整 24 行见 `fa2_vs_hcflash_controlled.txt`。单点 ±2% 抖动；d=128 c128）
+（完整 24 行见 `mars/benchmarks/data/fa2_vs_hcflash_controlled.txt`。单点 ±2% 抖动；d=128 c128）
 平均：d=128 **1.001×**（已对齐）；d=64 **1.125×**（领先）。
 
 ## 3. 复现
 
-- 受控对拍脚本：`mars/tests/hcflash_vs_fa2_controlled.py`（同进程交替 FA2 / HCFLASH）。
-- FA2/SDPA/FA3 脚本：`mars/tests/cmp_fa2_vs_native.py --impl fa2|sdpa|fa3`。
-- 原始数据：`mars/reports/cmp_fa2_native.jsonl`、`cmp_fa3.jsonl`、
-  `fa2_vs_hcflash_controlled.txt`、`gtype_sweep.jsonl`。
+- 受控对拍脚本：`mars/benchmarks/hcflash_vs_fa2_controlled.py`（同进程交替 FA2 / HCFLASH）。
+- FA2/SDPA/FA3 脚本：`mars/benchmarks/cmp_fa2_vs_native.py --impl fa2|sdpa|fa3`。
+- 原始数据：`mars/benchmarks/data/cmp_fa2_native.jsonl`、`mars/benchmarks/data/cmp_fa3.jsonl`、
+  `mars/benchmarks/data/fa2_vs_hcflash_controlled.txt`、`mars/benchmarks/data/gtype_sweep.jsonl`。

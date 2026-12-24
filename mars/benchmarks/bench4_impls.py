@@ -1,5 +1,5 @@
 """4-impl comparison grid: fa2 (tuned), sdpa (torch), fa3-hcflash (our fa3-mars), fa3-vendor.
-Run one impl per invocation (venv differs): --impl fa2|sdpa|fa3hc|fa3vendor --out FILE"""
+Run one impl per invocation (venv differs): --impl fa2|sdpa|fa3hc|fa3vendor|fa3self --out FILE"""
 import argparse, json, math, os, statistics, sys, time
 import torch
 
@@ -16,13 +16,18 @@ def main():
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     if a.impl == "fa2":
-        sys.path.insert(0, "/home/test/fa-build/flash-attn")
+        if os.environ.get("FA2_SRC"):
+            sys.path.insert(0, os.environ["FA2_SRC"])
         from flash_attn import flash_attn_func as fn_impl
         call = lambda q,k,v,causal,sc: fn_impl(q,k,v,softmax_scale=sc,causal=causal)
     elif a.impl == "sdpa":
         from torch.nn.functional import scaled_dot_product_attention as sdpa
         call = lambda q,k,v,causal,sc: sdpa(q.transpose(1,2),k.transpose(1,2),v.transpose(1,2),
                                             is_causal=causal,scale=sc).transpose(1,2)
+    elif a.impl == "fa3self":
+        # Self-built FA3: FA3 public API package (e.g. v3.0.0 line) over self-compiled FA2 kernels
+        from flash_attn_3 import flash_attn_func as fn3
+        call = lambda q,k,v,causal,sc: fn3(q,k,v,softmax_scale=sc,causal=causal)
     elif a.impl == "fa3hc":
         from flash_attn_3 import flash_attn_func as fn3
         call = lambda q,k,v,causal,sc: fn3(q,k,v,softmax_scale=sc,causal=causal)

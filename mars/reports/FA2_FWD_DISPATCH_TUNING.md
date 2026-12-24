@@ -73,7 +73,7 @@ d=64 93.9 → 110.8（+18%）**。已追平/略超厂商 FA3 二进制（136 TFL
 
 ## 4. 复现与后续
 
-- 扫描脚本：`mars/tests/bench_fa2_cfg_grid.py` + `bench_fa2_cfg_one.py`（前向）、
+- 扫描脚本：`mars/benchmarks/bench_fa2_cfg_grid.py` + `mars/benchmarks/bench_fa2_cfg_one.py`（前向）、
   `bench_fa2_bwd_cfg.py` / `check_bwd_cfg1.py`（反向）；`cmp_fa2_vs_native.py`（跨实现）。
 - 复测：`MHA_FWD_CFG=0|1|2|3` / `MHA_BWD_CFG=0|1` 覆盖（默认按表选）。
 
@@ -84,7 +84,7 @@ d=64 93.9 → 110.8（+18%）**。已追平/略超厂商 FA3 二进制（136 TFL
 - 其余全部 → **cfg1（m128n64 4w）**
 - `MHA_FWD_CFG` 仍可环境变量覆盖。
 
-`mars/reports/fa2_tuning_table.json`（24 形状点的 best cfg / cfg1 值）。
+`mars/benchmarks/data/fa2_tuning_table.json`（24 形状点的 best cfg / cfg1 值）。
 
 ### 4.2 与原生 SDPA / 厂商 FA3 的对比（2026-12-24 同机同次实测）
 
@@ -115,7 +115,7 @@ d=64 93.9 → 110.8（+18%）**。已追平/略超厂商 FA3 二进制（136 TFL
 | 均值比 d=64 | **1.125×（领先）** | 1.00 |
 
 d=128 的 24 点中 19 点 ≥0.99×（差距 ≤2%）；d=64 领先 12.5%（小 seqlen 优势大）。
-数据 `mars/reports/fa2_vs_hcflash_controlled.txt`、`FA2_VS_NATIVE_REPORT.md`。
+数据 `mars/benchmarks/data/fa2_vs_hcflash_controlled.txt`、`FA2_VS_NATIVE_REPORT.md`。
 
 ### 4.5 仍未做
 

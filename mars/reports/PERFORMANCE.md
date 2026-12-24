@@ -1,5 +1,9 @@
 # FlashAttention Mars 性能测试报告（FA2 / FA3）
 
+> **存档说明**：本文件为 2026-12-22 原始全网格性能报告（调优前 m64n64 基线 + §1.1 增量追加的调优段）。
+> **当前最新汇总基线与平台特性优化台账已统一整理到 [`mars/PERF.md`](../PERF.md)**（与调优台账联动维护）；
+> 五实现最新同轮对比见 [`FA2_FA3_5WAY_REPORT.md`](FA2_FA3_5WAY_REPORT.md)。
+
 - 日期：2026-12-22
 - 对象：flash-attention-mars（FlashAttention-2 2.6.3 hpcc 移植，`flash_attn.__version__ = 2.6.3`；真机 venv `fa-venv`，SDK 3.10.2.6，torch 2.13.1+torch2.13.1-hpcc3.10.2.6）
 - 对照：`flash_attn_3` 3.0.0（`venv-fa3`，**厂商预编译二进制的 FA3 原生 kernel**，`.so` 含 43224 个 `Flash_fwd_kernel_traits` 符号）、原生 SDPA（torch `scaled_dot_product_attention`）
@@ -47,8 +51,8 @@ d=128 m32n128 8w、d=64 m16n128 4w）。实测 fwdbwd TFLOPS：
 触发 `Xnack Error/ATU Fault`（与旧默认同样 trap，属已知硬件/移植缺口），已回退该 selector。
 
 详见 `mars/reports/FA2_FWD_DISPATCH_TUNING.md`；扫描数据
-`mars/reports/fa2_cfg_sweep.jsonl`；复测脚本 `mars/tests/bench_fa2_cfg_{grid,one}.py`
-（前向）与 `fa-mars-bench/bench_fa2_bwd_cfg.py`（反向）。**该结果替代本文 §3.1 的旧表**（旧表为 m64n64 默认下的数据）。
+`mars/benchmarks/data/fa2_cfg_sweep.jsonl`；复测脚本 `mars/benchmarks/bench_fa2_cfg_{grid,one}.py`
+（前向）与 `mars/benchmarks/bench_fa2_bwd_cfg.py`（反向）。**该结果替代本文 §3.1 的旧表**（旧表为 m64n64 默认下的数据）。
 
 ### 与原生 SDPA / 厂商 FA3 对比（2026-12-24，同机同次实测）
 
@@ -60,22 +64,7 @@ d=128 m32n128 8w、d=64 m16n128 4w）。实测 fwdbwd TFLOPS：
 **FA2 vs SDPA 24 形状点全部 FA2 ≥ SDPA**（差值 +0.7 ~ +25.1 TFLOPS，均值 +10.65）；
 调优前两者持平（-3.1~+1.0）。详情见 `mars/reports/FA2_VS_NATIVE_REPORT.md`。
 
-Host dispatch 层新增 fwd kernel 配置选择（`MHA_FWD_CFG` 可覆盖，默认 **cfg1 = m128n64 4w**）。
-对 hdim 64/128 全部已编译 config 做 24 形状点扫描（108 测点，均 fp32 对拍 ≤1.3e-3）：
-
-| 指标 | 原默认（m64n64） | 调优后（m128n64） |
-|---|---|---|
-| d=128 non-causal 峰值 | 102.3 | **140.3**（+38%） |
-| d=128 causal 峰值 | 102.5 | **140.9**（+38%） |
-| d=64 non-causal 峰值 | 93.9 | **110.8**（+18%） |
-| d=64 causal 峰值 | 94.0 | **110.8**（+18%） |
-
-**cfg1 在 24 个形状点中 22 个最优**。已追平/略超厂商 FA3 二进制（136 TFLOPS），
-接近 HCFLASH 库（145 TFLOPS）。详见 `mars/reports/FA2_FWD_DISPATCH_TUNING.md`；
-扫描数据 `mars/reports/fa2_cfg_sweep.jsonl`；复测脚本 `mars/tests/bench_fa2_cfg_{grid,one}.py`。
-反向 12/12 PASS 无回归。**该结果替代本文 §3.1 的旧表**（旧表为 m64n64 默认下的数据）。
-
-## 2. 结论摘要
+## 2. 结论摘要（2026-12-22 历史结论，已被 §1.1 与 `mars/PERF.md` 取代）
 
 1. **flash-attention-mars 的 FA2 已接近原生 SDPA**：48 个形状点中 FA2 与 SDPA 差值 -3.1 ~ +1.0 TFLOPS（平均 -0.56，约 -1%），说明 Mars 的 FA2 移植性能层已到位（`torch.nn.functional.sdpa` 在 Mars 上走的就是 FA2 类内核）。
 2. **FA2 与上游 H100/A100 的数字不可直接比**：上游 README 的图是 H100/A100（不同峰值：H100 FP16 989 TFLOPS、A100 312 TFLOPS）；Mars GPU BF16/FP16 理论峰值 240 TFLOPS（实测 MMA 峰值 239 TFLOPS）。换算比例看，Mars FA2 d=128 达 102 TFLOPS ≈ 理论峰值（240）的 **42%**；作为对照，H100（SXM5，FP16 峰值 989）上 FA2 前向约 305–391 TFLOPS（约 31–40% 峰值），FA3 约 625–648 TFLOPS（约 63–66% 峰值，上游 README 图）。两者的相对差距（FA3/FA2 在 H100 上约 1.6–2.0×，在 Mars 上 d=128 约 1.3–1.4×）主要来自 Mars 没有 Hopper 的 TMA/wgmma 异步流水。
@@ -137,7 +126,7 @@ Host dispatch 层新增 fwd kernel 配置选择（`MHA_FWD_CFG` 可覆盖，默�
 | bf16 | 64 | 0 | **66.2** / 73.5 | **79.9** / 79.4 | **86.1** / 52.6 | **90.2** / 53.9 | **92.8** / 75.7 | **93.6** / 100.2 |
 | bf16 | 64 | 1 | **52.4** / 40.4 | **70.2** / 57.9 | **79.8** / 69.5 | **86.6** / 82.1 | **95.0** / 78.0 | **83.9** / 94.1 |
 
-![FA2/FA3/SDPA 性能曲线](fa2_fa3_mars_benchmark.svg)
+![FA2/FA3/SDPA 性能曲线](charts/fa2_fa3_mars_benchmark.svg)
 
 ## 4. 对比分析
 
@@ -229,6 +218,6 @@ Mars 与 H100 的绝对 TFLOPS 差距来自峰值本身（240 vs 989 = 0.24×）
 
 ## 7. 附：测试脚本与数据
 
-- 脚本：`fa-mars-bench/fa_full_bench.py`（fa2_fwd / fa3_fwd / sdpa / fa2_fwdbwd 四种模式）
+- 脚本：`mars/benchmarks/fa_full_bench.py`（fa2_fwd / fa3_fwd / sdpa / fa2_fwdbwd 四种模式）
 - 原始数据：`all_out.txt`（192 行）、`parsed.json`、`bwd_scan.py`（反向缺陷定位）
 - 图：`fa2_fa3_mars_benchmark.svg`

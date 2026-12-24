@@ -1,6 +1,6 @@
 """Re-measure borderline shapes FA2 vs HCFLASH (multiple repeats)."""
 import math, statistics, sys, time, torch
-sys.path.insert(0, "/home/test/fa-build/flash-attn")
+sys.path.insert(0, "<env-path>")
 from flash_attn import flash_attn_func as fa2_func
 from flash_attn_3 import flash_attn_func as hc_func
 

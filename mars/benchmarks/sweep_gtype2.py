@@ -1,6 +1,6 @@
 """Careful repeated grid-layout (block_type) sweep on tuned default cfg."""
 import math, os, statistics, sys, time, torch
-sys.path.insert(0, "/home/test/fa-build/flash-attn")
+sys.path.insert(0, "<env-path>")
 from flash_attn import flash_attn_func
 
 def bench(fn, w=2, it=8):

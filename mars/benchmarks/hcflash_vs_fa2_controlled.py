@@ -2,7 +2,7 @@
 Both use the same tensors, same timing loop, alternating order to cancel drift."""
 import math, os, statistics, sys, time
 import torch
-sys.path.insert(0, "/home/test/fa-build/flash-attn")
+sys.path.insert(0, "<env-path>")
 from flash_attn import flash_attn_func as fa2_func
 from flash_attn_3 import flash_attn_func as hc_func
 

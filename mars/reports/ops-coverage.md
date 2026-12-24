@@ -7,7 +7,7 @@
 
 **覆盖率：10/14 = 71%**（支持 10 项；不支持 4 项见清单）
 
-## 支持清单（10）
+## 支持清单（10，状态均为 `支持` ✅）
 
 | 算子 | 说明 | 验证 |
 |---|---|---|
@@ -30,3 +30,9 @@
 | head_dim > 256 | 上游 FA2 未实现（kernel 预生成最高 hdim 256） |
 | hcblasLt `DGELU_BGRAD`/`DRELU_BGRAD` epilogue 路径 | Mars 上该 epilogue 返回错误结果（与 autograd max\|diff\|≈2.1）→ 已用 ATen 路径绕过（数值对齐，但该入口失去单 kernel 融合收益） |
 | dropout_layer_norm 预编译集合外 hidden size | 仅预编译 14 档固定宽度；其它宽度需新增 kernel 文件并登记 setup.py sources（有意裁剪） |
+
+## 初判不支持（待深挖）与转支持记录
+
+- **初判不支持**：无挂起项（当前不支持项均已定性到具体原因）。
+- **转支持**：无（反向 s=8192/d=128/non-causal 属已支持算子的正确性缺陷，已修复并归档于
+  [KNOWN-ISSUES.md](../docs/KNOWN-ISSUES.md) §1 与 [PORT-HISTORY.md](../docs/PORT-HISTORY.md)）。

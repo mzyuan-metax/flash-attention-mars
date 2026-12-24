@@ -1,5 +1,6 @@
+import os
 import math, os, sys, torch
-sys.path.insert(0, os.environ.get("FA2_SRC", "/home/test/fa-build/flash-attn"))
+sys.path.insert(0, os.environ.get("FA2_SRC", ""))
 from flash_attn import flash_attn_func
 torch.manual_seed(0)
 for D, S, B in [(64, 1024, 2), (128, 1024, 2), (128, 4096, 2), (64, 4096, 2)]:

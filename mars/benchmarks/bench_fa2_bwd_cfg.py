@@ -1,7 +1,7 @@
 """Sweep FA2-Mars backward configs (MHA_BWD_CFG) on a small shape set."""
 import math, os, statistics, sys, time
 import torch
-sys.path.insert(0, os.environ.get("FA2_SRC", "/home/test/fa-build/flash-attn"))
+sys.path.insert(0, os.environ.get("FA2_SRC", "<env-path>"))
 from flash_attn import flash_attn_func
 
 def bench(fn, warmup=1, iters=4):

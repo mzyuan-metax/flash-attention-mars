@@ -21,7 +21,7 @@ def main():
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     if a.impl == "fa2":
-        sys.path.insert(0, os.environ.get("FA2_SRC", "/home/test/fa-build/flash-attn"))
+        sys.path.insert(0, os.environ.get("FA2_SRC", "<env-path>"))
         from flash_attn import flash_attn_func as f
     elif a.impl == "fa3":
         from flash_attn_3 import flash_attn_func as f

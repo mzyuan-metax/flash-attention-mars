@@ -9,7 +9,7 @@ import json, math, os, subprocess, sys, time
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bench_fa2_cfg_one.py")
 
 def main():
-    out = os.environ.get("OUT", "/home/test/fa2_cfg_sweep.jsonl")
+    out = os.environ.get("OUT", "<env-path>")
     # per-head-dim valid configs (from flash_fwd_dispatch_template.h switches)
     cfgs = {64: [0, 1, 2, 3, 4], 128: [0, 1, 2, 3]}
     results = []

@@ -28,9 +28,15 @@
 - `tools/generator/full_kernels/htcore1000|htcore1500/` — **预生成 GPU kernel**（fwd/bwd 共 **442** 个 `.cpp`）
 - `capi/` — C API
 - `CMakeLists.txt`、`Makefile`、`setup.py` — 构建系统
-- `mars/` — 移植新增统一目录：`PROMPT.md`（安装运行提示词）、`DEPS.md`（依赖单一事实源）、
-  `reports/`（测试报告 + 五类覆盖清单 + `charts/` SVG）、`tests/`（测试代码副本，
-  与 `tools/` 同源）、`scripts/install_deps.sh`（离线感知依赖安装）
+- `README.md` — 英文主入口（十节规范，编译/验证/运行只留代码块）；`README_MX.md` — 源树自带 README 原样保留
+- `mars/` — 移植新增统一目录（规范 §6A 17 条）：
+  - `README.md`（目录总说明与维护技能）/ `QUICK_START.md`（详细编译/验证/运行）/ `ENV.md`（真机环境快照）
+  - `PERF.md`（性能基准与平台特性优化台账）/ `benchmarks/`（基准脚本 + `data/` + `cross_raw/` 原始数据）
+   - `PROMPT.md`（完整提示词）/ `DEPS.md`（依赖单一事实源，替代 requirements.txt）
+  - `docs/`（`README.md` 索引、`PORT-HISTORY.md`、`KNOWN-ISSUES.md`、`PORT-DIFF.md`、`UPSTREAM-TRACK.md`）
+  - `reports/`（覆盖率清单 `ops-coverage.md`/`api-coverage.md` + 专项测试/对比报告 + `charts/` SVG/PNG）
+  - `ops/`（算子测试报告与清单入口）/ `samples/`（Demo 案例：`dense-fwd-bwd/` 含入口、结果、README）
+  - `tests/`（可复现测试代码）/ `scripts/install_deps.sh`（离线感知依赖安装）
 
 ## 4. 构建指南
 
@@ -103,17 +109,29 @@ python setup.py bdist_wheel
 - ✅ **`setup.py bdist_wheel` 产出 wheel**（`WHEEL_EXIT=0`，含 `flash_attn_2_cuda` 扩展）。
 - ✅ **真卡功能测试通过**：Mars GPU 上前向（non-causal/causal）、反向梯度、bf16 与参考注意力 `softmax(QKᵀ/√d)V` 在精度内一致（fp16 `max|diff|≈5e-4`）。
 
-## 6.1 性能基准（2026-12-22 真卡）
+### 6.0 测试覆盖明细与报告索引
+
+- **覆盖率清单**：算子 10/14（71%）见 `mars/reports/ops-coverage.md`，函数 API 8/8（100%）见
+  `mars/reports/api-coverage.md`（四态：支持/不支持含原因，无「初判不支持」挂起项）。
+- **可复现测试代码**：`mars/tests/`（`verify_grads.py` 12 项梯度门禁、`test_fa_subs.py` 50 项子包冒烟、
+  `verify_gtype4.py`、`check_bwd_cfg1.py`、`spot_bench.py`）。
+- **专项报告**：`mars/reports/FA2_FWD_DISPATCH_TUNING.md`（dispatch+grid 调优全过程）、
+  `FA2_FA3_5WAY_REPORT.md`（五实现对比，图表 `charts/attn_5way_*`）、`FA2_VS_NATIVE_REPORT.md`、
+  `PERFORMANCE.md`（2026-12-22 原始全网格报告）、`CROSS_IMPL_ATTENTION_BENCH_MARS.md`。
+- **台账与快速上手**：`mars/PERF.md`（优化台账与回退条件）、`mars/QUICK_START.md`、`mars/ENV.md`、
+  `mars/docs/`（PORT-HISTORY / KNOWN-ISSUES / PORT-DIFF / UPSTREAM-TRACK）。
+
+## 6.1 性能基准（2026-12-22 起，调优后最新基线见 `mars/PERF.md`）
 
 全网格同上游 `bench_sm90.py` 口径：head_dim 64/128、hidden 2048（heads=2048/d）、seqlen 512–16384、batch=16384/seqlen、causal 开/关、fp16/bf16；fwd TFLOPS = 4·b·s²·heads·d / t（causal 折半），fwd+bwd = 3.5×fwd。
 
 - **FA2 前向与原生 SDPA 持平**：48 个形状点差值 -3.1 ~ +1.0 TFLOPS（均值 -0.56）。
 - **FA2 峰值（m64n64 旧默认）**：d=128 non-causal 102.3 TFLOPS（fp16，s=16384）、causal 102.5；d=64 93.9。fp16 与 bf16 差异 <3%。
-- **前向 dispatch 调优（2026-12-24，新默认 cfg1 = m128n64 4w）**：host dispatch 新增 `fwd_cfg_selector`（`MHA_FWD_CFG` 可覆盖），对 hdim64/128 全部已编译 config 做 24 形状点扫描（108 测点，fp32 对拍 ≤1.3e-3 全通过）：**d=128 non-causal 峰值 102.3 → 140.3（+38%）、causal 102.5 → 140.9；d=64 93.9 → 110.8（+18%）**。cfg1 在 24 个形状点中 22 个最优。已追平/略超厂商 FA3 二进制（136），接近 HCFLASH 库（145）。反向 12/12 PASS 无回归。详见 `mars/reports/FA2_FWD_DISPATCH_TUNING.md`，数据 `fa2_cfg_sweep.jsonl`。
+- **前向 dispatch 调优（2026-12-24，新默认 cfg1 = m128n64 4w）**：host dispatch 新增 `fwd_cfg_selector`（`MHA_FWD_CFG` 可覆盖），对 hdim64/128 全部已编译 config 做 24 形状点扫描（108 测点，fp32 对拍 ≤1.3e-3 全通过）：**d=128 non-causal 峰值 102.3 → 140.3（+38%）、causal 102.5 → 140.9；d=64 93.9 → 110.8（+18%）**。cfg1 在 24 个形状点中 22 个最优。已追平/略超厂商 FA3 二进制（136），接近 HCFLASH 库（145）。反向 12/12 PASS 无回归。详见 `mars/reports/FA2_FWD_DISPATCH_TUNING.md`，数据 `mars/benchmarks/data/fa2_cfg_sweep.jsonl`。
 - **FA3（厂商预编译二进制 `flash_attn_3_cuda.so`）**：d=128 non-causal 136.0 TFLOPS（+33% vs FA2）；d=64 显著更慢（40–102，比 FA2 低 10–50%），其 kernel trait 选择对 d=64 非最优。
 - **fwd+bwd**：d=64 约 43–85 TFLOPS；d=128 causal 约 47–105 TFLOPS。
 - **grid layout 调优（2026-12-24，默认 block_type=4）**：`MHA_DEBUG_FWD_GTYPE` 0..5 扫描 24 形状点，**block_type=4 平均 111.2 TFLOPS vs 原默认 5 的 101.9**（causal 收益最大：d=128 c1 S1024 79.3→101.9、S2048 103.3→120.3）。fwd 默认（hdim 64/128）已改 4；g4 下 24/24 对拍 PASS，反向 12/12 PASS。
-- **与厂商 HCFLASH 对齐（同进程受控对拍，24 点）**：d=128 **均值比 1.001×（已对齐）**、d=64 **1.125×（领先）**；峰值 140.9 vs 143.8。vs 原生 SDPA 均值 1.14×（24/24 全胜）；vs 厂商 FA3 二进制 1.39×。详见 `mars/reports/FA2_VS_NATIVE_REPORT.md`、`fa2_vs_hcflash_controlled.txt`。
+- **与厂商 HCFLASH 对齐（同进程受控对拍，24 点）**：d=128 **均值比 1.001×（已对齐）**、d=64 **1.125×（领先）**；峰值 140.9 vs 143.8。vs 原生 SDPA 均值 1.14×（24/24 全胜）；vs 厂商 FA3 二进制 1.39×。详见 `mars/reports/FA2_VS_NATIVE_REPORT.md`、`mars/benchmarks/data/fa2_vs_hcflash_controlled.txt`。
 - **反向 dispatch 调优（2026-12-24，默认 cfg1）**：`MHA_BWD_CFG` 可选；d=128 默认改为 m32n128 8w（原 m32n64）、d=64 改为 m16n128（原 m64n64）。fwdbwd 实测提升：d=128 c0 S4096 85.1→115.4（+36%）、S8192 95.1→116.7、S16384 92.9→126.0；d=64 c0 S4096 75.6→84.9（+12%）。梯度 vs cfg0 逐位 ≤1.2e-4，`verify_grads.py` 12/12 PASS。split-KV 前向 selector 未做（htcore1000 splitkv kernel 全 config 触发 Xnack/ATU trap，属已知缺口，已回退）。
 - **缺陷（已定位并修复）**：FA2 反向在 **s=8192、d=128、non-causal** 下梯度错误（fp16/bf16 均：q 误差 0.72、k/v 误差 ~1.0，部分 non-finite），6 次稳定复现；其余形状（4096–16384、causal）反向误差 ≈3e-4（fp16）/2.3e-3（bf16）。该形状的 fwd+bwd 性能数字无效。
 - **根因（Mars 移植 dispatch 层，非上游 bug）**：`flash_launch_parameter.cpp::flash_bwd_compute_launch_parameter<htcore1000>` 对 `seqlen_q==seqlen_k==8192 && d==128` **无条件**置 `is_balance=true`（不区分 causal），随后 `run_flash_bwd_seqk_parallel` 把 grid 折半（`num_n_block/2` 个 CTA）；但 kernel 的 paired-n-block 路径由模板 `BALANCE_SWITCH((!Is_deterministic && Is_causal), ...)` 门控——**non-causal 时 `IsBalance=false`，每 CTA 只处理一个 n-block**，于是 n-block 后半段 `[N/2, N)` 从未被计算：dk/dv 后半未写入（未初始化 → 垃圾/non-finite），dq 丢失一半原子贡献（相对误差 √0.5≈0.71）。causal 正常（配对生效）、其他 seqlen/dim 正常（无 override）、fp16 溢出而 bf16 保持有限、非确定性——全部得到解释。`flash_bwd96_work_balance` 仅对 `headdim==96` 返回 true，故 d=128 的 `is_balance=true` 完全来自该 override。
@@ -122,8 +140,7 @@ python setup.py bdist_wheel
 - 完整数据与分析：`mars/reports/PERFORMANCE.md`（含与上游 H100/A100 的口径对照）、
   `mars/reports/charts/fa2_fa3_mars_benchmark.svg`；跨实现分析图表（SVG）见
   `mars/reports/charts/`（attn_forward_vs_seqlen / attn_peak_comparison /
-  fa3_versions_comparison，生成脚本在维护工作区 `fa-mars-bench/gen_charts.py`，
-  数据源 `cross_parsed.json`）。
+  fa3_versions_comparison，生成脚本在维护工作区；本仓原始数据源 `mars/benchmarks/data/cross_parsed.json`）。
 
 ## 7. 相关技能
 
@@ -182,3 +199,15 @@ cd csrc/<子包> && python setup.py bdist_wheel -d <输出目录>
 - `dropout_layer_norm` 仅预编译 hidden size ∈ {256, 512, 768, 1024, 1280, 1536, 2048, 2560, 3072, 4096, 5120, 6144, 7168, 8192}，其它宽度需新增 kernel 文件并登记到 `setup.py` sources。
 - 这 4 个子包不发独立仓库，属本仓库子包；wheel 版本线：fused_dense_lib 2.6.3，其余三个 0.1（均带 `+mars<SDK 版本>torch<主版本>` 后缀）。
 - fp8 注意力需 htcore1600 系列硬件（htcore1000 不支持；FA2 无 fp8 kernel——传入 fp8 会被运行时门控拒绝，报错文案与参照实现一致）。
+
+## 9. 已知限制 / 边界（调用方须知）
+
+- **fp8 注意力不支持**（FA2 无 fp8 kernel；运行时报错门控）。fp8 需 htcore1600 系硬件。
+- **head_dim > 256 不支持**（上游未实现）；kernel 预生成最大 head_dim 为 256。
+- **split-KV 前向（FA2 `num_splits` 路径）当前不可用**：htcore1000 的 `flash_fwd_splitkv_kernel`
+  在所有已编译 config 下触发 `Xnack Error/ATU Fault`，属平台 kernel 缺口（详见
+  `mars/docs/KNOWN-ISSUES.md` §2）。kvcache 常规 decode（内部 num_splits=1）路径可用；
+  需 split-KV 请用 `flash-attn-3-mars`（其 HCFLASH kvcache split-KV 已验证正常）。
+- **FA2 前向 tuning 仅针对 htcore1000 的 hdim64/128 扫描调优**；htcore1500 与其他 head_dim 走原默认分支。
+- **厂商预编译 FA3 二进制与本仓的关系**：仅作性能参照（本仓不依赖它）。本组合同伴仓
+  `flash-attn-3-mars` 用 SDK HCFLASH 原生内核实现 FA3 公共 API。
