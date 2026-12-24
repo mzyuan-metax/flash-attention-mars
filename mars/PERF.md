@@ -60,3 +60,17 @@
   causal d=128 S1024 单点略低于 HCFLASH 库（79.1 vs 87.1），后续可对中间档位做形状特化。
 - **升级上游版本**：评估过 2.7.4.post1 / 2.8.3，Mars 实际运行的 htcore kernel 逐字节一致，无性能收益，
   维持 2.6.3 基线（见 `mars/docs/UPSTREAM-TRACK.md`）。
+
+
+## 5. SDK 自带算子库基线与「基线不是上限」评估（2026-12-24 增补）
+
+- **SDK 基线口径**：按 `mars-hpcc-github` §6A.15，以 SDK 自带注意力内核库 **HCFLASH**（`libhcFlashAttn.so`）的同口径实测为第一参照基线。
+  此前同机同进程受控对拍（24 形状点，fp16）实测：HCFLASH 峰值 **143.8 TFLOPS**（d=128 causal S16384），
+  本仓调优后 FA2-Mars 峰值 **140.9**、均值比 d=128 为 **1.001×**（已对齐基线）、d=64 为 **1.125×**（领先基线）。
+  原始记录：`mars/benchmarks/data/fa2_vs_hcflash_controlled.txt`。
+- **基线不是上限——剩余空间评估结论**：
+  - 已在 host 层把本仓从 102.3 提升到 140+ 并追平 HCFLASH 基线，但**不就此视为终点**；
+  - 已识别仍可提升的方向：① d=128 causal 中短序列（S1024）单点仍低于 HCFLASH（79.1 vs 87.1），可通过 causal 中档位
+    的 per-shape config/grid 特化补齐；② htcore1500 分支尚未做 config 扫描；③ device kernel 层如大 BN tile 的 LDS 双缓冲、
+    causal balance 更细粒度负载划分仍有理论空间（但当前 d=128 已接近该非异步架构下 ~140 的平台级带宽/计算瓶颈区间）；
+  - 回退条件：任何新表项若拉低其他形状，回退到已验证的 cfg1 / block_type=4 默认。

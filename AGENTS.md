@@ -28,7 +28,7 @@
 - `tools/generator/full_kernels/htcore1000|htcore1500/` — **预生成 GPU kernel**（fwd/bwd 共 **442** 个 `.cpp`）
 - `capi/` — C API
 - `CMakeLists.txt`、`Makefile`、`setup.py` — 构建系统
-- `README.md` — 英文主入口（十节规范，编译/验证/运行只留代码块）；`README_MX.md` — 源树自带 README 原样保留
+- `README.md` — 英文主入口（`## 1.` 上方 `[中文版](README_CN.md)`）；`README_CN.md` — 中文十节版（顶部 `[English](README.md)`），两版同口径；`README_MX.md` — 源树自带 README 原样保留
 - `mars/` — 移植新增统一目录（规范 §6A 17 条）：
   - `README.md`（目录总说明与维护技能）/ `QUICK_START.md`（详细编译/验证/运行）/ `ENV.md`（真机环境快照）
   - `PERF.md`（性能基准与平台特性优化台账）/ `benchmarks/`（基准脚本 + `data/` + `cross_raw/` 原始数据）
@@ -211,3 +211,15 @@ cd csrc/<子包> && python setup.py bdist_wheel -d <输出目录>
 - **FA2 前向 tuning 仅针对 htcore1000 的 hdim64/128 扫描调优**；htcore1500 与其他 head_dim 走原默认分支。
 - **厂商预编译 FA3 二进制与本仓的关系**：仅作性能参照（本仓不依赖它）。本组合同伴仓
   `flash-attn-3-mars` 用 SDK HCFLASH 原生内核实现 FA3 公共 API。
+
+### 审计与 runner 复现记录（AGENTS.md 承载，不写入 README）
+
+| 日期 | 场景 | 结论 | 说明与处理 |
+|---|---|---|---|
+| 2026-12-24 | 推送前全树审计（`audit.sh` 含 README_CN.md） | PASS | 禁串/CI/运维/X 型号/README GPU 与 SDK 版本号检查均通过 |
+| 2026-12-24 | 中英双版 README 整理 | 完成 | `README.md`（英文默认，`## 1.` 上方 `[中文版](README_CN.md)`）+ `README_CN.md`（顶部 `[English](README.md)`），两版十节同口径 |
+
+- **Runner 真机复现记录（2026-12-24，Mars GPU，fa-venv）**：
+  - `mars/tests/verify_grads.py`：rc=0，`12/12 PASS`；
+  - `mars/tests/test_fa_subs.py`：须先安装四个子包 wheel（在 `fa-subs-pkgs` 隔离目录安装后 `PYTHONPATH` 运行），rc=0，`50 checks, 0 failed`；未装子包扩展时 rc=1（已在 README §6 写明前置安装步骤）；
+  - `mars/samples/dense-fwd-bwd/run.py`：真机 PASS。

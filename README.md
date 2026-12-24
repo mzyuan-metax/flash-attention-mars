@@ -1,5 +1,7 @@
 # flash-attention-mars
 
+[中文版](README_CN.md)
+
 ## 1. Overview
 
 FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses IO-aware tiling and work partitioning for both training and inference. This repository is its Mars HTHPCC (hpcc) source port: it preserves the FlashAttention-2 algorithms and public API, adapts the build and naming to the hpcc toolchain (`htcc` + `cu-bridge`), and adds host-side dispatch and grid tuning validated on real Mars GPUs. Four companion fused-operator packages (fused dense, cross-entropy, dropout+layernorm, rotary embedding) are included and build into standalone wheels.
@@ -116,9 +118,16 @@ python -m pip install --no-index dist/flash_attn-*.whl
 
 ```bash
 python mars/tests/verify_grads.py         # main attention fwd+bwd vs fp32 reference (12 cases)
-python mars/tests/test_fa_subs.py         # 4 sub-package smoke tests (50 checks)
 python mars/tests/verify_gtype4.py        # precision check under default grid layout
 python mars/samples/dense-fwd-bwd/run.py  # runnable demo with fp32 reference check
+
+# 4 sub-package smoke tests (50 checks) — requires building & installing the sub-package wheels first:
+export MAX_JOBS=16 PYTORCH_NVCC=$HOME/fa-cudir/bin/nvcc CORE_MODULE_HPCC_VERSION=3.10.2.6
+for sub in fused_dense_lib xentropy layer_norm rotary; do
+  (cd csrc/$sub && python setup.py bdist_wheel -d ../../../dist-subs)
+done
+python -m pip install --no-index dist-subs/*.whl
+python mars/tests/test_fa_subs.py
 ```
 
 > Test conditions and per-item results: [AGENTS.md](AGENTS.md), [mars/QUICK_START.md](mars/QUICK_START.md), and [mars/reports/](mars/reports/).
