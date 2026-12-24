@@ -116,7 +116,7 @@ python setup.py bdist_wheel
 - **可复现测试代码**：`mars/tests/`（`verify_grads.py` 12 项梯度门禁、`test_fa_subs.py` 50 项子包冒烟、
   `verify_gtype4.py`、`check_bwd_cfg1.py`、`spot_bench.py`）。
 - **专项报告**：`mars/reports/FA2_FWD_DISPATCH_TUNING.md`（dispatch+grid 调优全过程）、
-  `FA2_FA3_5WAY_REPORT.md`（五实现对比，图表 `charts/attn_5way_*`）、`FA2_VS_NATIVE_REPORT.md`、
+  `FA2_FAMILY_COMPARISON.md`（FA2 家族对比：本仓 2.6.3 调优 / 2.8.3 移植 / 厂商原生 wheel / torch SDPA，图表 `charts/fa2_family_*`）、`FA2_VS_NATIVE_REPORT.md`、
   `PERFORMANCE.md`（2026-12-22 原始全网格报告）、`CROSS_IMPL_ATTENTION_BENCH_MARS.md`。
 - **台账与快速上手**：`mars/PERF.md`（优化台账与回退条件）、`mars/QUICK_START.md`、`mars/ENV.md`、
   `mars/docs/`（PORT-HISTORY / KNOWN-ISSUES / PORT-DIFF / UPSTREAM-TRACK）。

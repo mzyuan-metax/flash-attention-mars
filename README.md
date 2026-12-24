@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses IO-aware tiling and work partitioning for both training and inference. This repository is its Mars HTHPCC (hpcc) source port: it preserves the FlashAttention-2 algorithms and public API, adapts the build and naming to the hpcc toolchain (`htcc` + `cu-bridge`), and adds host-side dispatch tuning validated on real Mars GPUs. Four companion fused-operator packages (fused dense, cross-entropy, dropout+layernorm, rotary embedding) are included and build into standalone wheels.
+FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses IO-aware tiling and work partitioning for both training and inference. This repository is its Mars HTHPCC (hpcc) source port: it preserves the FlashAttention-2 algorithms and public API, adapts the build and naming to the hpcc toolchain (`htcc` + `cu-bridge`), and adds host-side dispatch and grid tuning validated on real Mars GPUs. Four companion fused-operator packages (fused dense, cross-entropy, dropout+layernorm, rotary embedding) are included and build into standalone wheels.
 
 > Upstream: [Dao-AILab/flash-attention](https://github.com/Dao-AILab/flash-attention) (BSD-3-Clause).
 > The source tree's original README is preserved verbatim at [README_MX.md](README_MX.md).
@@ -11,18 +11,18 @@ FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses
 
 | Branch / tag | Version | Status | Notes |
 |---|---|---|---|
-| `main` (tag `v2.6.3`) | 2.6.3 | Supported (active) | Full source port, pre-generated kernels, host dispatch tuning (fwd/bwd + grid layout), 4 sub-packages |
+| `main` (tag `v2.6.3`) | 2.6.3 | Supported (active) | Full source port, pre-generated kernels, host dispatch + grid tuning, 4 sub-packages |
 | `2.25.2` | 2.6.3 | Archive | Archived source-line branch (internal version 2.6.3), not updated with new tuning |
 
-> Release identifiers (including the SDK version) live in [AGENTS.md](AGENTS.md) and tags; this section records upstream versions only and this README carries no SDK version number.
+> Release identifiers (including the SDK version) live in [AGENTS.md](AGENTS.md) and tags; this section records upstream versions only and this README carries no SDK version number. An upstream 2.8.3 port build was also evaluated (see the 2.8.3 comparison below) and is not the default branch baseline.
 
 ## 2. Features
 
 **Supported** (verified on Mars GPU):
-- Exact attention forward (causal / non-causal, bottom-right alignment) and backward (`dq/dk/dv`), fp16 and bf16, `head_dim ≤ 256` (64 and 128 specially tuned).
+- Exact attention forward (causal / non-causal) and backward (`dq/dk/dv`), fp16 and bf16, `head_dim ≤ 256` (64 and 128 specially tuned).
 - Varlen (`cu_seqlens`), KV-cache decode entry points, MQA/GQA, sliding window, ALiBi, softcap, deterministic backward, dropout.
 - Pre-generated GPU kernel matrix (442 fwd/bwd kernel instantiations, static libraries, no runtime JIT) and C API (`capi/`).
-- Host-side dispatch tuning enabled by default (fwd tile config + per-shape table + grid layout; bwd tile config), with env overrides for tuning/rollback.
+- Host-side dispatch tuning enabled by default (fwd tile config + per-shape table + grid layout; bwd tile config), with env overrides (`MHA_FWD_CFG`, `MHA_BWD_CFG`, `MHA_DEBUG_FWD_GTYPE`) for tuning and rollback.
 - Four standalone sub-package wheels: `fused_dense_lib`, `xentropy_cuda_lib`, `dropout_layer_norm`, `rotary_emb`.
 
 **Unsupported / known limitations** (full lists and reasons: [ops-coverage.md](mars/reports/ops-coverage.md), [api-coverage.md](mars/reports/api-coverage.md), [KNOWN-ISSUES.md](mars/docs/KNOWN-ISSUES.md)):
@@ -30,7 +30,7 @@ FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses
 - `head_dim > 256` is not implemented upstream.
 - hcblasLt `DGELU_BGRAD` / `DRELU_BGRAD` epilogues are not used (wrong results on this platform; an ATen fallback is used instead, numerically aligned but without single-kernel fusion).
 - `dropout_layer_norm` pre-builds a fixed set of hidden widths only.
-- Split-KV forward (`num_splits` on the FA2 path) hits a platform kernel fault (`Xnack Error/ATU Fault`); the split-KV selector experiment was rolled back. For split-KV decoding use `flash-attn-3-mars` (its kvcache split-KV path works).
+- Split-KV forward on the FA2 `num_splits` path is not usable (the `splitkv` kernel triggers a platform `ATU Fault` in all configs). Standard KV-cache decode (`num_splits=1` internally) works.
 
 ## 3. Functionality
 
@@ -39,7 +39,7 @@ Core capabilities:
 - Fused operator sub-packages with standalone `setup.py` builds under `csrc/`.
 - Pre-compiled kernel static libraries and C API.
 
-**Test coverage** (only categories applicable to this operator library are listed; per-item data and conditions in [AGENTS.md](AGENTS.md) and [ops/REPORT.md](mars/ops/REPORT.md)):
+**Test coverage** (only categories applicable to this operator library are listed; per-item data in [AGENTS.md](AGENTS.md) and [ops/REPORT.md](mars/ops/REPORT.md)):
 
 | Category | Coverage | List |
 |---|---|---|
@@ -48,14 +48,41 @@ Core capabilities:
 
 Gradient regression gate (`verify_grads.py`): 12/12 PASS; sub-package smoke suite (`test_fa_subs.py`): 50/50 PASS.
 
-**Performance summary** (Mars GPU, fp16, upstream `bench_sm90` grid, 24 shape points; details in [mars/PERF.md](mars/PERF.md)):
-- After dispatch and grid tuning, FA2-Mars peaks at **~141 TFLOPS** for head_dim 128 (102.3 before tuning, **+38%**) and **~111 TFLOPS** for head_dim 64 (**+18%**); forward+backward improves by **+12% to +36%**.
-- Head-to-head with the vendor HCFLASH library in the same process: head_dim 128 mean ratio **1.001×** (aligned), head_dim 64 **1.125×** (faster).
-- Five-way comparison (FA2-Mars / Torch SDPA / FA3-Mars HCFLASH / FA3 vendor binary / self-built FA3) and charts: [FA2_FA3_5WAY_REPORT.md](mars/reports/FA2_FA3_5WAY_REPORT.md).
+**Performance — FlashAttention-2 family comparison** (Mars GPU, fp16, upstream grid: head_dim 64/128, hidden=2048, seqlen 512–16384, batch=16384/seqlen, causal on/off — 24 shapes; warmup 3 + median of 10):
 
-![Five implementations: forward speed vs sequence length](mars/reports/charts/attn_5way_vs_seqlen.svg)
+Compared objects (this section compares **FA2-family implementations and torch native SDPA only**):
+- **FA2-Mars (tuned)** — this repository's `main` build (2.6.3 baseline + host dispatch and grid tuning).
+- **FA2 2.8.3 (port build)** — upstream 2.8.3 source ported and compiled on the same platform.
+- **FA2 native** — vendor prebuilt `flash_attn` wheel (statically embeds the vendor kernel scheduler / tuning table).
+- **Torch native** — `torch.nn.functional.scaled_dot_product_attention` in the Mars torch build.
 
-Additional studies: cross-implementation attention benchmarks ([CROSS_IMPL_ATTENTION_BENCH_MARS.md](mars/reports/CROSS_IMPL_ATTENTION_BENCH_MARS.md)) and FA4 / Rust analysis ([FA4_STANDALONE_AND_RUST_ANALYSIS.md](mars/reports/FA4_STANDALONE_AND_RUST_ANALYSIS.md)). FlashAttention-4's upstream CuTeDSL code targets Hopper/Blackwell only; an independent Mars kernel implementation of the FA4 API lives in [flash-attn-4-mars](https://github.com/mzyuan-metax/flash-attn-4-mars).
+| Implementation | Peak TFLOPS | Mean TFLOPS (24 shapes) | Ratio vs FA2-Mars |
+|---|---|---|---|
+| **FA2-Mars (this repo, tuned)** | **136.5** | **101.0** | **1.00×** |
+| FA2 native (vendor wheel) | 135.9 | 96.9 | FA2-Mars **1.056×** faster (mean) |
+| Torch native (SDPA) | 134.8 | 90.9 | FA2-Mars **1.129×** faster (mean) |
+| FA2 2.8.3 (port build) | 98.6 | 77.5 | FA2-Mars **1.293×** faster (mean) |
+
+Selected shape points (forward TFLOPS):
+
+| head_dim | causal | S | FA2-Mars (tuned) | FA2 2.8.3 | FA2 native | Torch native |
+|---|---|---|---|---|---|---|
+| 64 | 0 | 2048 | **99.6** | 80.2 | 91.9 | 91.3 |
+| 64 | 0 | 16384 | **110.6** | 90.9 | **110.6** | 109.8 |
+| 128 | 0 | 1024 | **105.0** | 75.4 | 97.5 | 85.6 |
+| 128 | 0 | 8192 | **136.3** | 95.1 | 130.6 | 126.8 |
+| 128 | 1 | 2048 | **101.0** | 75.4 | 100.8 | 79.1 |
+| 128 | 1 | 16384 | **135.0** | 96.2 | 134.4 | 128.4 |
+
+Why this matters:
+1. **Aligns with and exceeds vendor native FA2**: the vendor prebuilt wheel embeds the vendor `hcKernelScheduler` tuning layer, which is why an untuned source port (fixed m64n64 tiles, ~102 TFLOPS peak) started behind it. With our host dispatch config and grid tuning, FA2-Mars reaches **136.5 TFLOPS peak** and **+5.6% mean** over vendor native, and **+12.9% mean** over torch native SDPA.
+2. **Upstream 2.8.3 brings no performance gain on Mars**: its device kernels on this platform are unchanged relative to 2.6.3, and the port build here averages 77.5 TFLOPS (lower than 2.6.3 native, with extra `torch.library.custom_op` wrapper overhead). Staying on 2.6.3 with our host fixes and tuning is faster.
+
+Full 24-shape table, per-shape data and reproduction script: [FA2_FAMILY_COMPARISON.md](mars/reports/FA2_FAMILY_COMPARISON.md) and [mars/PERF.md](mars/PERF.md).
+
+![FA2 family forward speed vs sequence length](mars/reports/charts/fa2_family_vs_seqlen.svg)
+
+![FA2 family peaks and mean](mars/reports/charts/fa2_family_peak_mean.svg)
 
 ## 4. Prompt
 
@@ -113,7 +140,7 @@ print(out.shape, q.grad.shape)   # torch.Size([1, 128, 8, 64]) torch.Size([1, 12
 EOF
 ```
 
-> Demo cases: [mars/samples/README.md](mars/samples/README.md); benchmarks: [mars/benchmarks/README.md](mars/benchmarks/README.md); runtime notes: [mars/QUICK_START.md](mars/QUICK_START.md).
+> Demo cases: [mars/samples/README.md](mars/samples/README.md); FA2-family benchmark script: `python mars/benchmarks/bench_fa2_family.py --impl fa2_mars --out out.jsonl` (see [mars/QUICK_START.md](mars/QUICK_START.md)).
 
 ## 8. Requirements
 

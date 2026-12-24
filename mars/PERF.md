@@ -22,22 +22,22 @@
 - **反向 fwdbwd**（TFLOPS）：d=128 c0 S4096 **115.4**（原 85.1，+36%）、S8192 **116.7**（原 95.1）、
   S16384 **126.0**（原 92.9）；d=64 c0 S4096 **84.9**（原 75.6）。
 
-### 2.1 五实现同机同次对比（24 形状点，fp16）
+### 2.1 FA2 家族同机同次对比（2026-12-24，24 形状点，fp16）
+
+本节仅对比 FA2 系实现与 torch 原生 SDPA（上游口径，warmup 3 + 10 次中位）：
 
 | 实现 | 峰值 TFLOPS | 均值 TFLOPS | 说明 |
 |---|---|---|---|
-| FA3-Mars (HCFLASH) | **141.1** | 100.3 | 本组合同伴仓 `flash-attn-3-mars`（SDK HCFLASH 内核） |
-| **FA2-Mars (tuned)** | 137.1 | **104.0** | 本仓调优后默认 |
-| Torch native SDPA | 137.2 | 100.8 | `torch.nn.functional.scaled_dot_product_attention` |
-| Self-built FA3（FA3 API + 自编译 FA2 内核） | 138.1 | 100.9 | FA3 API 跑在自编译 FA2 内核上（v3.0.0 形态） |
-| FA3 vendor binary | 131.5 | 78.7 | 厂商预编译 FA3 二进制（d=64 均值 61.1，回退明显） |
+| **FA2-Mars (tuned)**（本仓） | **136.5** | **101.0** | host dispatch + grid 调优默认 |
+| FA2 native（厂商预编译 wheel） | 135.9 | 96.9 | 内嵌厂商 `hcKernelScheduler` 调优层 |
+| Torch native (SDPA) | 134.8 | 90.9 | `torch.nn.functional.scaled_dot_product_attention` |
+| FA2 2.8.3（上游移植构建） | 98.6 | 77.5 | 同平台编译的上游 2.8.3 线 |
 
-- 均值比（24 点）：FA2/SDPA **1.05×**（22/24 点 ≥1.0，最低 0.998）；FA2/FA3-vendor **1.44×**；
-  在受控交替计时轮次中 FA2 vs SDPA 曾达 **1.14×**（24/24 全胜，+0.7~+25.1 TFLOPS）——见
-  `mars/reports/FA2_VS_NATIVE_REPORT.md`。
-- 与厂商 HCFLASH 库同进程受控对拍：d=128 **均值比 1.001×（已对齐）**、d=64 **1.125×（领先）**，
-  峰值 140.9 vs 143.8（原始记录 `benchmarks/data/fa2_vs_hcflash_controlled.txt`）。
-- 历史全网格报告（2026-12-22 调优前基线）：`mars/reports/PERFORMANCE.md`（保留作对照存档）。
+- 均值比：本仓 / FA2 native **1.056×**；本仓 / SDPA **1.129×**；本仓 / FA2 2.8.3 **1.293×**。
+- 厂商预编译 wheel 因内嵌 host 调优层（`MHA_SOLUTION_PATH`/`hcKernelScheduler`）而达到 ~136 峰值，
+  本仓通过纯 host dispatch 与 grid 布局调优在源码级追平并反超。
+- 完整逐点数据与脚本：`mars/reports/FA2_FAMILY_COMPARISON.md`、`mars/benchmarks/data/fa2_family_*.jsonl`。
+- 历史原始全网格报告（2026-12-22 调优前）：`mars/reports/PERFORMANCE.md`。
 
 ## 3. 平台特性性能优化台账
 
