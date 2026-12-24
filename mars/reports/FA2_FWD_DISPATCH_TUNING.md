@@ -74,7 +74,29 @@ d=64 93.9 → 110.8（+18%）**。已追平/略超厂商 FA3 二进制（136 TFL
 ## 4. 复现与后续
 
 - 扫描脚本：`mars/tests/bench_fa2_cfg_grid.py` + `bench_fa2_cfg_one.py`（前向）、
-  `bench_fa2_bwd_cfg.py` / `check_bwd_cfg1.py`（反向，工作区 `fa-mars-bench/`）。
-- 复测：`MHA_FWD_CFG=0|1|2|3` / `MHA_BWD_CFG=0|1` 覆盖（默认都是 1）。
-- 后续可做：per-shape tuning table（cfg1 已覆盖 92% 最优；其余按 seqlen 选 cfg2）、
-  split-KV 修复后加同类 selector、grid layout（`MHA_DEBUG_FWD_GTYPE`；实测 gtype=5 最优）。
+  `bench_fa2_bwd_cfg.py` / `check_bwd_cfg1.py`（反向）；`cmp_fa2_vs_native.py`（跨实现）。
+- 复测：`MHA_FWD_CFG=0|1|2|3` / `MHA_BWD_CFG=0|1` 覆盖（默认按表选）。
+
+### 4.1 per-shape tuning table（已实现）
+
+`fwd_cfg_table()` 按 (head_dim, seqlen, causal) 选 config：
+- **d=64 非 causal 且 seqlen ≥ 8192 → cfg2（m128n128 4w）**（实测比 cfg1 高 ≤1%）
+- 其余全部 → **cfg1（m128n64 4w）**
+- `MHA_FWD_CFG` 仍可环境变量覆盖。
+
+`mars/reports/fa2_tuning_table.json`（24 形状点的 best cfg / cfg1 值）。
+
+### 4.2 与原生 SDPA / 厂商 FA3 的对比（2026-12-24 同机同次实测）
+
+见 `mars/reports/FA2_VS_NATIVE_REPORT.md`：
+- **FA2 vs 原生 SDPA**：24 形状点全部 FA2 ≥ SDPA（差值 +0.7 ~ +25.1，均值 +10.65，
+  均值比 **1.14×**）。调优前两者持平（差值 -3.1~+1.0）——调优后全面反超。
+- **FA2 vs 厂商 FA3 二进制**：均值比 **1.39×**；d=128 基本打平到略优（1.01–1.04×）、
+  causal d=128 显著更优（1.20–1.56×）、d=64 全面大幅领先（1.09–2.46×，FA3 d=64 有回退）。
+- 与厂商 HCFLASH 库（145 TFLOPS 峰值）相比仍有 ~6% 差距。
+
+### 4.3 仍未做
+
+- split-KV 前向 selector（htcore1000 splitkv kernel 全 config 触发 Xnack/ATU trap，属已知缺口）。
+- grid layout（`MHA_DEBUG_FWD_GTYPE` 实测默认 gtype=5 最优，无额外收益）。
+- bwd 更多 config（d=128 仅 2 个已编译 config 实测；htcore1500 档未扫）。

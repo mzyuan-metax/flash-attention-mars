@@ -48,8 +48,17 @@ d=128 m32n128 8w、d=64 m16n128 4w）。实测 fwdbwd TFLOPS：
 
 详见 `mars/reports/FA2_FWD_DISPATCH_TUNING.md`；扫描数据
 `mars/reports/fa2_cfg_sweep.jsonl`；复测脚本 `mars/tests/bench_fa2_cfg_{grid,one}.py`
-（前向）与 `fa-mars-bench/bench_fa2_bwd_cfg.py`（反向）。**该结果替代本文 §3.1 的旧表**
-（旧表为 m64n64 默认下的数据）。
+（前向）与 `fa-mars-bench/bench_fa2_bwd_cfg.py`（反向）。**该结果替代本文 §3.1 的旧表**（旧表为 m64n64 默认下的数据）。
+
+### 与原生 SDPA / 厂商 FA3 对比（2026-12-24，同机同次实测）
+
+| 指标 | FA2-Mars（调优后） | 原生 SDPA | 厂商 FA3 二进制 |
+|---|---|---|---|
+| 峰值 TFLOPS | **136.8** | 134.7 | 131.4 |
+| FA2 均值比 | **1.14×**（vs SDPA） | 1.00 | **1.39×**（vs FA3） |
+
+**FA2 vs SDPA 24 形状点全部 FA2 ≥ SDPA**（差值 +0.7 ~ +25.1 TFLOPS，均值 +10.65）；
+调优前两者持平（-3.1~+1.0）。详情见 `mars/reports/FA2_VS_NATIVE_REPORT.md`。
 
 Host dispatch 层新增 fwd kernel 配置选择（`MHA_FWD_CFG` 可覆盖，默认 **cfg1 = m128n64 4w**）。
 对 hdim 64/128 全部已编译 config 做 24 形状点扫描（108 测点，均 fp32 对拍 ≤1.3e-3）：

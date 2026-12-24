@@ -70,13 +70,30 @@ void run_flash_splitkv_fwd_template(Flash_fwd_params &params, hcFlashAttn::Flash
 }
 
 namespace hcFlashAttn {
-inline int fwd_cfg_selector(int /*headdim*/, Arch /*arch*/) {
+struct FwdShapeKey {
+    int headdim;
+    int seqlen;
+    bool causal;
+    bool is_bf16;
+};
+
+// Tuned per-shape table (Mars GPU sweep, 108 points over 24 shapes; see
+// mars/reports/FA2_FWD_DISPATCH_TUNING.md and fa2_cfg_sweep.jsonl).
+// cfg1 (m128n64 4w) is best on 22/24 shapes; for d=64 non-causal with long
+// sequences cfg2 (m128n128 4w) is marginally better (<=1%). All other
+// combinations fall back to cfg1.
+inline int fwd_cfg_table(const FwdShapeKey& k) {
+    if (k.headdim == 64 && !k.causal && k.seqlen >= 8192) return 2;
+    return 1;
+}
+
+// MHA_FWD_CFG overrides the table (env wins) for benchmarking / tuning.
+inline int fwd_cfg_selector(int headdim, Arch /*arch*/, int seqlen_q, int seqlen_k,
+                            bool is_causal, bool is_bf16) {
     const char* v = std::getenv("MHA_FWD_CFG");
     if (v != nullptr && v[0] != '\0') return atoi(v);
-    // Tuned default (Mars GPU sweep, head_dim 64/128): cfg 1 = tile m128n64
-    // 4-warp beats the previous m64n64 default on every measured shape
-    // (up to +42% at d=128). See mars/reports/PERFORMANCE.md.
-    return 1;
+    const int seqlen = seqlen_q > seqlen_k ? seqlen_q : seqlen_k;
+    return fwd_cfg_table(FwdShapeKey{headdim, seqlen, is_causal, is_bf16});
 }
 
 
@@ -382,7 +399,7 @@ inline void run_mha_fwd_dispatch<64, Arch::htcore1000>(Flash_fwd_params &params,
     Flash_launch_params launch_params;
     launch_params.rowblock_parallel = 0;
     launch_params.block_type = 5;
-    const int cfg = fwd_cfg_selector(64, Arch::htcore1000);
+    const int cfg = fwd_cfg_selector(64, Arch::htcore1000, params.seqlen_q, params.seqlen_k, params.is_causal, params.is_bf16);
     FP16_SWITCH(!params.is_bf16, [&] {
         switch (cfg) {
         case 1:
@@ -449,7 +466,7 @@ inline void run_mha_fwd_dispatch<128, Arch::htcore1000>(Flash_fwd_params &params
     Flash_launch_params launch_params;
     launch_params.rowblock_parallel = 0;
     launch_params.block_type = 5;
-    const int cfg = fwd_cfg_selector(128, Arch::htcore1000);
+    const int cfg = fwd_cfg_selector(128, Arch::htcore1000, params.seqlen_q, params.seqlen_k, params.is_causal, params.is_bf16);
     FP16_SWITCH(!params.is_bf16, [&] {
         switch (cfg) {
         case 1:
