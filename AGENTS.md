@@ -223,6 +223,10 @@ cd csrc/<子包> && python setup.py bdist_wheel -d <输出目录>
   - `mars/tests/verify_grads.py`：rc=0，`12/12 PASS`；
   - `mars/tests/test_fa_subs.py`：须先安装四个子包 wheel（在 `fa-subs-pkgs` 隔离目录安装后 `PYTHONPATH` 运行），rc=0，`50 checks, 0 failed`；未装子包扩展时 rc=1（已在 README §6 写明前置安装步骤）；
   - `mars/samples/dense-fwd-bwd/run.py`：真机 PASS。
+- **一键 runner（2026-12-25 新增，§5A runner 可复现门禁）**：`bash mars/tests/run_all.sh`
+  （GPU1 + flock 排队 + 子包 PYTHONPATH 自动探测 + 仓库结构自检 + 测毕 ht-smi 复核）；
+  真机终验 **ALL PASS**（fa2-reorg-v 工作副本，fa-venv）：subs `50 checks, 0 failed` +
+  grads `12/12 PASS` + gtype4 + bwd_cfg1 全 rc=0。
 
 - **2026-12-25 指标与启动优化补充**：`mars/reports/FA2_METRICS_AND_STARTUP.md` + 图表 `fa2_mars_fwd_bwd_benchmark.{svg,png}` / `fa2_mars_vs_a100_h100.{svg,png}` / `fa2_283_startup_opt.{svg,png}`；
   2.8.3 首次调用 570.6 ms（custom_op 触发 `torch._dynamo` 懒加载）→ 关闭 custom_op 后 1.57 ms（363×），`verify_grads.py` 12/12 PASS，交错 A/B 稳态均值比 1.007–1.013×；
