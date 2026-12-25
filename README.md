@@ -78,7 +78,7 @@ Selected shape points (forward TFLOPS):
 
 Why this matters:
 1. **Aligns with and exceeds vendor native FA2**: the vendor prebuilt wheel embeds the vendor `hcKernelScheduler` tuning layer, which is why an untuned source port (fixed m64n64 tiles, ~102 TFLOPS peak) started behind it. With our host dispatch config and grid tuning, FA2-Mars reaches **136.5 TFLOPS peak** and **+5.6% mean** over vendor native, and **+12.9% mean** over torch native SDPA.
-2. **Upstream 2.8.3 brings no performance gain on Mars**: its device kernels on this platform are unchanged relative to 2.6.3, and the port build here averages 77.5 TFLOPS (lower than 2.6.3 native, with extra `torch.library.custom_op` wrapper overhead). Staying on 2.6.3 with our host fixes and tuning is faster.
+2. **Upstream 2.8.3 brings no kernel-level gain on Mars**: its device kernels are unchanged relative to 2.6.3, and the untuned port build averages 77.5 TFLOPS. Porting our host dispatch/grid tuning and default-off custom_op guard to the 2.8.3 line brings it to **~140 TFLOPS peak, 2.10 ms first call, 12/12 PASS** — performance-equivalent to the 2.6.3 tuned line ([FA2_283_TUNING.md](mars/reports/FA2_283_TUNING.md)). We keep 2.6.3 as the default baseline for a simpler API/release surface.
 
 Full 24-shape table, per-shape data and reproduction script: [FA2_FAMILY_COMPARISON.md](mars/reports/FA2_FAMILY_COMPARISON.md) and [mars/PERF.md](mars/PERF.md).
 

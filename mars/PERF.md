@@ -84,3 +84,5 @@
   避免首次调用懒加载 `torch._dynamo` ≈570 ms）——**首次调用 570.6 → 1.57 ms（363×）**；稳态性能不变
   （交错 A/B 1.007–1.013×），梯度 `verify_grads.py` 12/12 PASS；回退条件：设 `FLASH_ATTN_ENABLE_CUSTOM_OPS=1` 恢复
   `torch.compile` 支持（在本 torch 构建下会因 `_inductor.config.hpcc` 缺失而报导入错，故默认关闭）。
+
+- **2.8.3 移植线调优（2026-12-25）**：将本仓 3 个 host 调优文件 + `_USE_CUSTOM_OPS` 启动守卫移植到 2.8.3 树，均值 77.5→95.8/112.7 TFLOPS（两轮）、峰值 98.6→140.5，启动 570.6→2.10 ms，12/12 PASS；与 2.6.3 调优主线等价（1.010×）。详见 `mars/reports/FA2_283_TUNING.md`。

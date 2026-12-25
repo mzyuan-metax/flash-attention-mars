@@ -78,7 +78,7 @@ FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任�
 
 要点：
 1. **对齐并超过厂商原生 FA2**：厂商预编译 wheel 内嵌了厂商 `hcKernelScheduler` 调优层，未调优的源码移植（固定 m64n64 tile，峰值 ~102）起初落后；经 host dispatch config 与 grid 布局调优后，本仓达到 **136.5 TFLOPS** 峰值，均值比厂商原生高 **5.6%**、比 torch 原生 SDPA 高 **12.9%**。
-2. **上游 2.8.3 在平台上无性能收益**：该平台执行的 device kernel 与 2.6.3 一致，移植构建均值仅 77.5 TFLOPS（低于 2.6.3 原生，且 `torch.library.custom_op` 包装增加开销），故维持 2.6.3 + 本仓修复与调优。
+2. **上游 2.8.3 无 kernel 层收益**：该平台 device kernel 与 2.6.3 一致，未调优移植构建均值仅 77.5 TFLOPS。将本仓 host dispatch/grid 调优与默认关闭 custom_op 守卫移植到 2.8.3 后，达到 **~140 TFLOPS 峰值、2.10 ms 首次调用、12/12 PASS**，与 2.6.3 调优主线性能等价（[FA2_283_TUNING.md](mars/reports/FA2_283_TUNING.md)）。本仓维持 2.6.3 为默认基线（API 与发布面更简洁）。
 
 完整 24 点表、数据与复现脚本：[FA2_FAMILY_COMPARISON.md](mars/reports/FA2_FAMILY_COMPARISON.md) 与 [mars/PERF.md](mars/PERF.md)。
 

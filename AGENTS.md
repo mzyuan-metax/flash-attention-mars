@@ -116,7 +116,7 @@ python setup.py bdist_wheel
 - **可复现测试代码**：`mars/tests/`（`verify_grads.py` 12 项梯度门禁、`test_fa_subs.py` 50 项子包冒烟、
   `verify_gtype4.py`、`check_bwd_cfg1.py`、`spot_bench.py`）。
 - **专项报告**：`mars/reports/FA2_FWD_DISPATCH_TUNING.md`（dispatch+grid 调优全过程）、
-  `FA2_METRICS_AND_STARTUP.md`（官方同款 fwd+bwd 统计图、FA2-Mars vs A100/H100 三方对比、FA2 2.8.3 启动优化 570.6→1.57 ms）、`FA2_FAMILY_COMPARISON.md`（FA2 家族对比：本仓 2.6.3 调优 / 2.8.3 移植 / 厂商原生 wheel / torch SDPA，图表 `charts/fa2_family_*`）、`FA2_VS_NATIVE_REPORT.md`、
+  `FA2_METRICS_AND_STARTUP.md`（官方同款 fwd+bwd 统计图、FA2-Mars vs A100/H100 三方对比、FA2 2.8.3 启动优化 570.6→1.57 ms）、`FA2_283_TUNING.md`（2.8.3 移植线 host 调优：77.5→95.8/112.7 TFLOPS 均值、~140 峰值、首次调用 2.10 ms、12/12 PASS，与 2.6.3 调优主线等价）、`FA2_FAMILY_COMPARISON.md`（FA2 家族对比：本仓 2.6.3 调优 / 2.8.3 移植 / 厂商原生 wheel / torch SDPA，图表 `charts/fa2_family_*`）、`FA2_VS_NATIVE_REPORT.md`、
   `PERFORMANCE.md`（2026-12-22 原始全网格报告）、`CROSS_IMPL_ATTENTION_BENCH_MARS.md`。
 - **台账与快速上手**：`mars/PERF.md`（优化台账与回退条件）、`mars/QUICK_START.md`、`mars/ENV.md`、
   `mars/docs/`（PORT-HISTORY / KNOWN-ISSUES / PORT-DIFF / UPSTREAM-TRACK）。
@@ -227,3 +227,4 @@ cd csrc/<子包> && python setup.py bdist_wheel -d <输出目录>
 - **2026-12-25 指标与启动优化补充**：`mars/reports/FA2_METRICS_AND_STARTUP.md` + 图表 `fa2_mars_fwd_bwd_benchmark.{svg,png}` / `fa2_mars_vs_a100_h100.{svg,png}` / `fa2_283_startup_opt.{svg,png}`；
   2.8.3 首次调用 570.6 ms（custom_op 触发 `torch._dynamo` 懒加载）→ 关闭 custom_op 后 1.57 ms（363×），`verify_grads.py` 12/12 PASS，交错 A/B 稳态均值比 1.007–1.013×；
   补丁形态见本地 `fa2-upgrade-work/port-2.8.3/flash_attn/flash_attn_interface.py` 的 `_USE_CUSTOM_OPS` / `FLASH_ATTN_ENABLE_CUSTOM_OPS` 守卫。
+- **2026-12-25 2.8.3 调优**：移植 3 个 host 文件（`flash_fwd_dispatch_template.h` / `flash_bwd_dispatch_template.h` / `flash_launch_parameter.cpp`）+ `_USE_CUSTOM_OPS` 守卫到 `port-2.8.3`，增量 `make kernel && setup.py bdist_wheel`；验证 12/12 PASS、首次调用 2.10 ms、与 2.6.3 调优主线性能等价（轮 2 比值 1.010×）。详见 `mars/reports/FA2_283_TUNING.md`。
