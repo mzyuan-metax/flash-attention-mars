@@ -60,7 +60,7 @@ Compared objects (this section compares **FA2-family implementations and torch n
 
 | Implementation | Peak TFLOPS | Mean TFLOPS (24 shapes) | Note |
 |---|---|---|---|
-| **FA2 2.8.3 (version branch, tuned)** | **141.1** | **110.9** | Best overall mean (interleaved same-round A/B) |
+| **`fa2-283` (FA2 Mars dev, tuned)** | **141.1** | **110.9** | Best overall mean (interleaved same-round A/B) |
 | FA2 native (vendor wheel) | 145.9 | 108.7 | Highest peak on long sequences; 2.8.3 is 1.049× faster on mean |
 | FA2-Mars 2.6.3 (this `main` line, tuned) | 135.9 | 102.2 | 2.8.3 is 1.092× faster on mean |
 | Torch native (SDPA) | 134.8 | 90.9 | — |
