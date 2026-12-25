@@ -58,12 +58,13 @@ Compared objects (this section compares **FA2-family implementations and torch n
 - **FA2 native** — vendor prebuilt `flash_attn` wheel (statically embeds the vendor kernel scheduler / tuning table).
 - **Torch native** — `torch.nn.functional.scaled_dot_product_attention` in the Mars torch build.
 
-| Implementation | Peak TFLOPS | Mean TFLOPS (24 shapes) | Ratio vs FA2-Mars |
+| Implementation | Peak TFLOPS | Mean TFLOPS (24 shapes) | Note |
 |---|---|---|---|
-| **FA2-Mars (this repo, tuned)** | **136.5** | **101.0** | **1.00×** |
-| FA2 native (vendor wheel) | 135.9 | 96.9 | FA2-Mars **1.056×** faster (mean) |
-| Torch native (SDPA) | 134.8 | 90.9 | FA2-Mars **1.129×** faster (mean) |
-| FA2 2.8.3 (port build) | 98.6 | 77.5 | FA2-Mars **1.293×** faster (mean) |
+| **FA2 2.8.3 (version branch, tuned)** | **141.1** | **110.9** | Best overall mean (interleaved same-round A/B) |
+| FA2 native (vendor wheel) | 145.9 | 108.7 | Highest peak on long sequences; 2.8.3 is 1.049× faster on mean |
+| FA2-Mars 2.6.3 (this `main` line, tuned) | 135.9 | 102.2 | 2.8.3 is 1.092× faster on mean |
+| Torch native (SDPA) | 134.8 | 90.9 | — |
+| FA2 2.8.3 (untuned port, historical) | 98.6 | 77.5 | Before host dispatch/grid tuning |
 
 Selected shape points (forward TFLOPS):
 
@@ -77,8 +78,8 @@ Selected shape points (forward TFLOPS):
 | 128 | 1 | 16384 | **135.0** | 96.2 | 134.4 | 128.4 |
 
 Why this matters:
-1. **Aligns with and exceeds vendor native FA2**: the vendor prebuilt wheel embeds the vendor `hcKernelScheduler` tuning layer, which is why an untuned source port (fixed m64n64 tiles, ~102 TFLOPS peak) started behind it. With our host dispatch config and grid tuning, FA2-Mars reaches **136.5 TFLOPS peak** and **+5.6% mean** over vendor native, and **+12.9% mean** over torch native SDPA.
-2. **Upstream 2.8.3 brings no kernel-level gain on Mars**: its device kernels are unchanged relative to 2.6.3, and the untuned port build averages 77.5 TFLOPS. Porting our host dispatch/grid tuning and default-off custom_op guard to the 2.8.3 line brings it to **~140 TFLOPS peak, 2.10 ms first call, 12/12 PASS** — performance-equivalent to the 2.6.3 tuned line ([FA2_283_TUNING.md](mars/reports/FA2_283_TUNING.md)). We keep 2.6.3 as the default baseline for a simpler API/release surface.
+1. **The tuned `2.8.3` branch currently has the best overall mean** (**110.9 TFLOPS**, peak 141.1) in interleaved same-round A/B — **+4.9% over FA2 native** and **+9.2% over this `main` 2.6.3 line** (round 2: +5.8% / +14.6%). FA2 native still has a slightly higher single-point peak (145.9 on long sequences) thanks to its embedded vendor `hcKernelScheduler`.
+2. **Host tuning is the decisive factor, not upstream version alone**: untuned 2.8.3 was the slowest (77.5 mean). Porting our host dispatch/grid tuning + default-off `custom_op` guard closes the gap and pushes 2.8.3 ahead, with **2.10 ms first call** and **12/12 PASS** ([FA2_283_TUNING.md](mars/reports/FA2_283_TUNING.md)). `main` stays on 2.6.3 as the stable default baseline; the `2.8.3` branch provides the peak-throughput option.
 
 Full 24-shape table, per-shape data and reproduction script: [FA2_FAMILY_COMPARISON.md](mars/reports/FA2_FAMILY_COMPARISON.md) and [mars/PERF.md](mars/PERF.md).
 
@@ -88,7 +89,7 @@ Full 24-shape table, per-shape data and reproduction script: [FA2_FAMILY_COMPARI
 
 ![FA2-Mars vs A100 / H100 forward + backward speed](mars/reports/charts/fa2_mars_vs_a100_h100.svg)
 
-![FA2 2.8.3 host-dispatch tuning comparison](mars/reports/charts/fa2_283_tuning_compare.svg)
+![FA2 2.8.3 vs 2.6.3 vs native](mars/reports/charts/fa2_283_vs_263_vs_native.svg)
 
 FA2-Mars peaks at **121.5 TFLOPs/s** (d=128 non-causal S16384, fwd+bwd) vs **203** on A100 80GB SXM4 and **338** on H100 80GB SXM5 (official upstream FlashAttention-2 bars); normalized to peak FP16 MMA throughput that is **~51% / 65% / 34%** respectively. Full report and raw data: [FA2_METRICS_AND_STARTUP.md](mars/reports/FA2_METRICS_AND_STARTUP.md).
 

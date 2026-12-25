@@ -228,3 +228,4 @@ cd csrc/<子包> && python setup.py bdist_wheel -d <输出目录>
   2.8.3 首次调用 570.6 ms（custom_op 触发 `torch._dynamo` 懒加载）→ 关闭 custom_op 后 1.57 ms（363×），`verify_grads.py` 12/12 PASS，交错 A/B 稳态均值比 1.007–1.013×；
   补丁形态见本地 `fa2-upgrade-work/port-2.8.3/flash_attn/flash_attn_interface.py` 的 `_USE_CUSTOM_OPS` / `FLASH_ATTN_ENABLE_CUSTOM_OPS` 守卫。
 - **2026-12-25 2.8.3 调优**：移植 3 个 host 文件（`flash_fwd_dispatch_template.h` / `flash_bwd_dispatch_template.h` / `flash_launch_parameter.cpp`）+ `_USE_CUSTOM_OPS` 守卫到 `port-2.8.3`，增量 `make kernel && setup.py bdist_wheel`；验证 12/12 PASS、首次调用 2.10 ms、与 2.6.3 调优主线性能等价（轮 2 比值 1.010×）。详见 `mars/reports/FA2_283_TUNING.md`。
+- **2026-12-25 同轮交错 A/B 复核**：按 `283→263→native→native→263→283` 两轮，调优后 **fa2-2.8.3 均值最优**（110.9 / 103.8 TFLOPS），为厂商原生的 1.049× / 1.058×、2.6.3 调优线的 1.092× / 1.146×；图表 `mars/reports/charts/fa2_283_vs_263_vs_native.{svg,png}`。详见 `mars/reports/FA2_283_TUNING.md` §4。

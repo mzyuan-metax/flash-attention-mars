@@ -58,12 +58,13 @@ FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任�
 - **FA2 原生**：厂商预编译 `flash_attn` wheel（静态内嵌厂商 kernel 调度器/调优表）。
 - **Torch 原生**：Mars torch 的 `torch.nn.functional.scaled_dot_product_attention`。
 
-| 实现 | 峰值 TFLOPS | 24 点均值 TFLOPS | 相对 FA2-Mars |
+| 实现 | 峰值 TFLOPS | 24 点均值 TFLOPS | 说明 |
 |---|---|---|---|
-| **FA2-Mars（本仓调优后）** | **136.5** | **101.0** | **1.00×** |
-| FA2 原生（厂商 wheel） | 135.9 | 96.9 | FA2-Mars 均值快 **1.056×** |
-| Torch 原生（SDPA） | 134.8 | 90.9 | FA2-Mars 均值快 **1.129×** |
-| FA2 2.8.3（移植构建） | 98.6 | 77.5 | FA2-Mars 均值快 **1.293×** |
+| **FA2 2.8.3（`2.8.3` 分支，调优后）** | **141.1** | **110.9** | 同轮交错 A/B 均值最优 |
+| FA2 原生（厂商 wheel） | 145.9 | 108.7 | 长序列单点峰值最高；2.8.3 均值快 **1.049×** |
+| FA2-Mars 2.6.3（本 `main` 线，调优后） | 135.9 | 102.2 | 2.8.3 均值快 **1.092×** |
+| Torch 原生（SDPA） | 134.8 | 90.9 | — |
+| FA2 2.8.3（未调优移植，历史值） | 98.6 | 77.5 | host 调优前 |
 
 典型形状点（前向 TFLOPS）：
 
@@ -77,8 +78,8 @@ FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任�
 | 128 | 1 | 16384 | **135.0** | 96.2 | 134.4 | 128.4 |
 
 要点：
-1. **对齐并超过厂商原生 FA2**：厂商预编译 wheel 内嵌了厂商 `hcKernelScheduler` 调优层，未调优的源码移植（固定 m64n64 tile，峰值 ~102）起初落后；经 host dispatch config 与 grid 布局调优后，本仓达到 **136.5 TFLOPS** 峰值，均值比厂商原生高 **5.6%**、比 torch 原生 SDPA 高 **12.9%**。
-2. **上游 2.8.3 无 kernel 层收益**：该平台 device kernel 与 2.6.3 一致，未调优移植构建均值仅 77.5 TFLOPS。将本仓 host dispatch/grid 调优与默认关闭 custom_op 守卫移植到 2.8.3 后，达到 **~140 TFLOPS 峰值、2.10 ms 首次调用、12/12 PASS**，与 2.6.3 调优主线性能等价（[FA2_283_TUNING.md](mars/reports/FA2_283_TUNING.md)）。本仓维持 2.6.3 为默认基线（API 与发布面更简洁）。
+1. **调优后的 `2.8.3` 分支目前综合均值最优**（**110.9 TFLOPS**，峰值 141.1），同轮交错 A/B 比厂商原生均值高 **4.9%**、比本 `main` 2.6.3 线高 **9.2%**（轮 2 分别为 +5.8% / +14.6%）；厂商原生在长序列单点峰值略高（145.9），得益于内嵌的 `hcKernelScheduler`。
+2. **决定性能的是 host 调优而非上游版本号**：未调优 2.8.3 曾是最慢（均值 77.5）；补齐 host dispatch/grid 调优与默认关闭 `custom_op` 守卫后反超，首次调用 **2.10 ms**、`verify_grads.py` **12/12 PASS**（[FA2_283_TUNING.md](mars/reports/FA2_283_TUNING.md)）。`main` 保持 2.6.3 作为稳定默认基线，`2.8.3` 分支提供峰值吞吐选项。
 
 完整 24 点表、数据与复现脚本：[FA2_FAMILY_COMPARISON.md](mars/reports/FA2_FAMILY_COMPARISON.md) 与 [mars/PERF.md](mars/PERF.md)。
 
@@ -88,7 +89,7 @@ FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任�
 
 ![FA2-Mars vs A100 / H100 前向 + 反向速度](mars/reports/charts/fa2_mars_vs_a100_h100.svg)
 
-![FA2 2.8.3 host 调优对比](mars/reports/charts/fa2_283_tuning_compare.svg)
+![FA2 2.8.3 vs 2.6.3 vs 原生](mars/reports/charts/fa2_283_vs_263_vs_native.svg)
 
 FA2-Mars 峰值 **121.5 TFLOPs/s**（d=128 non-causal S16384，fwd+bwd），A100 80GB SXM4 为 **203**、H100 80GB SXM5 为 **338**（上游官方 FlashAttention-2 柱）；按 FP16 MMA 理论峰值归一化为 **~51% / 65% / 34%**。完整报表与原始数据见 [FA2_METRICS_AND_STARTUP.md](mars/reports/FA2_METRICS_AND_STARTUP.md)。
 
