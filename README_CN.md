@@ -86,6 +86,14 @@ FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任�
 
 ![FA2 家族峰值与均值](mars/reports/charts/fa2_family_peak_mean.svg)
 
+**前向 + 反向 —— 与上游官方图同布局**（`fwd+bwd = 3.5 × forward`，与 A100/H100 官方基准图同口径）：
+
+![FA2-Mars 前向 + 反向速度（官方同款布局）](mars/reports/charts/fa2_mars_fwd_bwd_benchmark.svg)
+
+![FA2-Mars vs A100 / H100 前向 + 反向速度](mars/reports/charts/fa2_mars_vs_a100_h100.svg)
+
+FA2-Mars 峰值 **121.5 TFLOPs/s**（d=128 non-causal S16384，fwd+bwd），A100 80GB SXM4 为 **203**、H100 80GB SXM5 为 **338**（上游官方 FlashAttention-2 柱）；按 FP16 MMA 理论峰值归一化为 **~51% / 65% / 34%**。完整报表与原始数据见 [FA2_METRICS_AND_STARTUP.md](mars/reports/FA2_METRICS_AND_STARTUP.md)。
+
 ## 4. 提示词
 
 复制以下提示词给 AI agent（完整版与约束：[mars/PROMPT.md](mars/PROMPT.md)）：
@@ -129,6 +137,8 @@ done
 python -m pip install --no-index dist-subs/*.whl
 python mars/tests/test_fa_subs.py
 ```
+
+> FA2 2.8.3 启动优化（`FLASH_ATTN_ENABLE_CUSTOM_OPS` 默认关闭，避免懒加载 `torch._dynamo`，首次调用 570.6 → 1.57 ms，363×）：[FA2_METRICS_AND_STARTUP.md](mars/reports/FA2_METRICS_AND_STARTUP.md) §3。
 
 > 测试条件与逐项数据：[AGENTS.md](AGENTS.md)、[mars/QUICK_START.md](mars/QUICK_START.md) 与 [mars/reports/](mars/reports/)。
 

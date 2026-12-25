@@ -74,3 +74,13 @@
     的 per-shape config/grid 特化补齐；② htcore1500 分支尚未做 config 扫描；③ device kernel 层如大 BN tile 的 LDS 双缓冲、
     causal balance 更细粒度负载划分仍有理论空间（但当前 d=128 已接近该非异步架构下 ~140 的平台级带宽/计算瓶颈区间）；
   - 回退条件：任何新表项若拉低其他形状，回退到已验证的 cfg1 / block_type=4 默认。
+
+
+## 6. 官方口径 fwd+bwd 指标与 2.8.3 启动优化（2026-12-25）
+
+- **fwd+bwd（3.5×fwd，与上游 A100/H100 官方图同口径）**：FA2-Mars 峰值 **121.5 TFLOPs/s**（d=128 c0 S16384），
+  d=64 峰值 88.8，causal d=128 峰值 119.7；A100/H100 官方 FA2 峰值 203 / 338。详见 `mars/reports/FA2_METRICS_AND_STARTUP.md`。
+- **平台特性优化台账新增**：FA2 2.8.3 入口关闭 `torch.library.custom_op`（`FLASH_ATTN_ENABLE_CUSTOM_OPS` 默认关，
+  避免首次调用懒加载 `torch._dynamo` ≈570 ms）——**首次调用 570.6 → 1.57 ms（363×）**；稳态性能不变
+  （交错 A/B 1.007–1.013×），梯度 `verify_grads.py` 12/12 PASS；回退条件：设 `FLASH_ATTN_ENABLE_CUSTOM_OPS=1` 恢复
+  `torch.compile` 支持（在本 torch 构建下会因 `_inductor.config.hpcc` 缺失而报导入错，故默认关闭）。

@@ -116,7 +116,7 @@ python setup.py bdist_wheel
 - **可复现测试代码**：`mars/tests/`（`verify_grads.py` 12 项梯度门禁、`test_fa_subs.py` 50 项子包冒烟、
   `verify_gtype4.py`、`check_bwd_cfg1.py`、`spot_bench.py`）。
 - **专项报告**：`mars/reports/FA2_FWD_DISPATCH_TUNING.md`（dispatch+grid 调优全过程）、
-  `FA2_FAMILY_COMPARISON.md`（FA2 家族对比：本仓 2.6.3 调优 / 2.8.3 移植 / 厂商原生 wheel / torch SDPA，图表 `charts/fa2_family_*`）、`FA2_VS_NATIVE_REPORT.md`、
+  `FA2_METRICS_AND_STARTUP.md`（官方同款 fwd+bwd 统计图、FA2-Mars vs A100/H100 三方对比、FA2 2.8.3 启动优化 570.6→1.57 ms）、`FA2_FAMILY_COMPARISON.md`（FA2 家族对比：本仓 2.6.3 调优 / 2.8.3 移植 / 厂商原生 wheel / torch SDPA，图表 `charts/fa2_family_*`）、`FA2_VS_NATIVE_REPORT.md`、
   `PERFORMANCE.md`（2026-12-22 原始全网格报告）、`CROSS_IMPL_ATTENTION_BENCH_MARS.md`。
 - **台账与快速上手**：`mars/PERF.md`（优化台账与回退条件）、`mars/QUICK_START.md`、`mars/ENV.md`、
   `mars/docs/`（PORT-HISTORY / KNOWN-ISSUES / PORT-DIFF / UPSTREAM-TRACK）。
@@ -223,3 +223,7 @@ cd csrc/<子包> && python setup.py bdist_wheel -d <输出目录>
   - `mars/tests/verify_grads.py`：rc=0，`12/12 PASS`；
   - `mars/tests/test_fa_subs.py`：须先安装四个子包 wheel（在 `fa-subs-pkgs` 隔离目录安装后 `PYTHONPATH` 运行），rc=0，`50 checks, 0 failed`；未装子包扩展时 rc=1（已在 README §6 写明前置安装步骤）；
   - `mars/samples/dense-fwd-bwd/run.py`：真机 PASS。
+
+- **2026-12-25 指标与启动优化补充**：`mars/reports/FA2_METRICS_AND_STARTUP.md` + 图表 `fa2_mars_fwd_bwd_benchmark.{svg,png}` / `fa2_mars_vs_a100_h100.{svg,png}` / `fa2_283_startup_opt.{svg,png}`；
+  2.8.3 首次调用 570.6 ms（custom_op 触发 `torch._dynamo` 懒加载）→ 关闭 custom_op 后 1.57 ms（363×），`verify_grads.py` 12/12 PASS，交错 A/B 稳态均值比 1.007–1.013×；
+  补丁形态见本地 `fa2-upgrade-work/port-2.8.3/flash_attn/flash_attn_interface.py` 的 `_USE_CUSTOM_OPS` / `FLASH_ATTN_ENABLE_CUSTOM_OPS` 守卫。

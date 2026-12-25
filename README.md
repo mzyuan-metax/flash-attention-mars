@@ -86,6 +86,14 @@ Full 24-shape table, per-shape data and reproduction script: [FA2_FAMILY_COMPARI
 
 ![FA2 family peaks and mean](mars/reports/charts/fa2_family_peak_mean.svg)
 
+**Forward + backward — official upstream chart layout** (`fwd+bwd = 3.5 × forward`, matching the upstream A100/H100 benchmark charts):
+
+![FA2-Mars forward + backward speed (official layout)](mars/reports/charts/fa2_mars_fwd_bwd_benchmark.svg)
+
+![FA2-Mars vs A100 / H100 forward + backward speed](mars/reports/charts/fa2_mars_vs_a100_h100.svg)
+
+FA2-Mars peaks at **121.5 TFLOPs/s** (d=128 non-causal S16384, fwd+bwd) vs **203** on A100 80GB SXM4 and **338** on H100 80GB SXM5 (official upstream FlashAttention-2 bars); normalized to peak FP16 MMA throughput that is **~51% / 65% / 34%** respectively. Full report and raw data: [FA2_METRICS_AND_STARTUP.md](mars/reports/FA2_METRICS_AND_STARTUP.md).
+
 ## 4. Prompt
 
 Copy the prompt below to an AI agent (full version and constraints: [mars/PROMPT.md](mars/PROMPT.md)):
@@ -129,6 +137,8 @@ done
 python -m pip install --no-index dist-subs/*.whl
 python mars/tests/test_fa_subs.py
 ```
+
+> FA2 2.8.3 startup optimization (`FLASH_ATTN_ENABLE_CUSTOM_OPS` default-off avoids lazy `torch._dynamo` import, first call 570.6 → 1.57 ms, 363×): [FA2_METRICS_AND_STARTUP.md](mars/reports/FA2_METRICS_AND_STARTUP.md) §3.
 
 > Test conditions and per-item results: [AGENTS.md](AGENTS.md), [mars/QUICK_START.md](mars/QUICK_START.md), and [mars/reports/](mars/reports/).
 
