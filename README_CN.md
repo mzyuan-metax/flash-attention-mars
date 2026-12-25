@@ -82,15 +82,13 @@ FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任�
 
 完整 24 点表、数据与复现脚本：[FA2_FAMILY_COMPARISON.md](mars/reports/FA2_FAMILY_COMPARISON.md) 与 [mars/PERF.md](mars/PERF.md)。
 
-![FA2 家族前向速度 vs 序列长度](mars/reports/charts/fa2_family_vs_seqlen.svg)
-
-![FA2 家族峰值与均值](mars/reports/charts/fa2_family_peak_mean.svg)
-
 **前向 + 反向 —— 与上游官方图同布局**（`fwd+bwd = 3.5 × forward`，与 A100/H100 官方基准图同口径）：
 
 ![FA2-Mars 前向 + 反向速度（官方同款布局）](mars/reports/charts/fa2_mars_fwd_bwd_benchmark.svg)
 
 ![FA2-Mars vs A100 / H100 前向 + 反向速度](mars/reports/charts/fa2_mars_vs_a100_h100.svg)
+
+![FA2 2.8.3 host 调优对比](mars/reports/charts/fa2_283_tuning_compare.svg)
 
 FA2-Mars 峰值 **121.5 TFLOPs/s**（d=128 non-causal S16384，fwd+bwd），A100 80GB SXM4 为 **203**、H100 80GB SXM5 为 **338**（上游官方 FlashAttention-2 柱）；按 FP16 MMA 理论峰值归一化为 **~51% / 65% / 34%**。完整报表与原始数据见 [FA2_METRICS_AND_STARTUP.md](mars/reports/FA2_METRICS_AND_STARTUP.md)。
 
