@@ -1,0 +1,5 @@
+# 真机运行结果（Mars GPU，fp16，torch 2.13，调优后默认配置）
+out shape      : (2, 1024, 8, 128) dtype=torch.float16
+q.grad shape   : (2, 1024, 8, 128) finite=True
+rel err: out=2.50e-04 dq=3.10e-04 dk=3.10e-04 dv=2.88e-04
+PASS
