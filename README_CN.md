@@ -13,11 +13,11 @@ FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任�
 
 | 分支 / tag | 版本 | 状态 | 特性要点 |
 |---|---|---|---|
-| `main`（tag `v2.8.3`） | 2.8.3 | 支持（当前主线） | 完整源码移植、预生成 kernel、host dispatch + grid 调优、启动守卫、4 个子包 |
+| `main`（tag `v2.8.3-optimized`） | 2.8.3 | 支持（当前主线） | 完整源码移植、预生成 kernel、host dispatch + grid 调优、启动守卫、4 个子包 |
 | `2.6.3` | 2.6.3 | 支持（版本分支） | 已优化的 2.6.3 源码移植 + host dispatch/grid 调优 |
 | `2.25.2` | 2.6.3 | 存档 | 存档源线分支（内部版本 2.6.3），不回填新调优 |
 
-> 发布标识（含 SDK 版本）见 [AGENTS.md](AGENTS.md) 与 tags；本节只记上游版本，README 不含 SDK 版本号。上游 2.8.3 移植构建已做评估（见下方对比），不作为默认分支基线。
+> 发布标识（含 SDK 版本）见 [AGENTS.md](AGENTS.md) 与 tags；本节只记上游版本，README 不含 SDK 版本号。
 
 ## 2. 特性
 

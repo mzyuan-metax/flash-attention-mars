@@ -13,11 +13,11 @@ FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses
 
 | Branch / tag | Version | Status | Notes |
 |---|---|---|---|
-| `main` (tag `v2.8.3`) | 2.8.3 | Supported (active) | Full source port, pre-generated kernels, host dispatch + grid tuning, startup guard, 4 sub-packages |
+| `main` (tag `v2.8.3-optimized`) | 2.8.3 | Supported (active) | Full source port, pre-generated kernels, host dispatch + grid tuning, startup guard, 4 sub-packages |
 | `2.6.3` | 2.6.3 | Supported (version branch) | Optimized 2.6.3 source port + host dispatch/grid tuning |
 | `2.25.2` | 2.6.3 | Archive | Archived source-line branch (internal version 2.6.3), not updated with new tuning |
 
-> Release identifiers (including the SDK version) live in [AGENTS.md](AGENTS.md) and tags; this section records upstream versions only and this README carries no SDK version number. An upstream 2.8.3 port build was also evaluated (see the 2.8.3 comparison below) and is not the default branch baseline.
+> Release identifiers (including the SDK version) live in [AGENTS.md](AGENTS.md) and tags; this section records upstream versions only and this README carries no SDK version number.
 
 ## 2. Features
 
