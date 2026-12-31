@@ -4,7 +4,10 @@
 
 ## 1. Overview
 
-FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses IO-aware tiling and work partitioning for both training and inference. This repository is its Mars HTHPCC (hpcc) source port: it preserves the FlashAttention-2 algorithms and public API, adapts the build and naming to the hpcc toolchain (`htcc` + `cu-bridge`), and adds host-side dispatch and grid tuning validated on real Mars GPUs. Four companion fused-operator packages (fused dense, cross-entropy, dropout+layernorm, rotary embedding) are included and build into standalone wheels.
+1. **Upstream project**: FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses IO-aware tiling and work partitioning for both training and inference.
+2. **This repository**: its Mars HTHPCC (hpcc) source port — preserves the FlashAttention-2 algorithms and public API, and adapts the build and naming to the hpcc toolchain (`htcc` + `cu-bridge`).
+3. **Tuning**: host-side dispatch and grid tuning, validated on real Mars GPUs (details in sections 2–3).
+4. **Companion packages**: four fused-operator sub-packages (fused dense, cross-entropy, dropout+layernorm, rotary embedding) build into standalone wheels.
 
 > Upstream: [Dao-AILab/flash-attention](https://github.com/Dao-AILab/flash-attention) (BSD-3-Clause).
 > The source tree's original README is preserved verbatim at [README_MX.md](README_MX.md).
@@ -15,6 +18,7 @@ FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses
 |---|---|---|---|
 | `main` (tag `v2.8.3-optimized`) | 2.8.3 | Supported (active) | Full source port, pre-generated kernels, host dispatch + grid tuning, startup guard, 4 sub-packages |
 | `2.6.3` | 2.6.3 | Supported (version branch) | Optimized 2.6.3 source port + host dispatch/grid tuning |
+| `2.8.3` | 2.8.3 | Supported (version branch) | 2.8.3 source-port baseline; tuning iterations continue on `main` |
 | `2.25.2` | 2.6.3 | Archive | Archived source-line branch (internal version 2.6.3), not updated with new tuning |
 
 > Release identifiers (including the SDK version) live in [AGENTS.md](AGENTS.md) and tags; this section records upstream versions only and this README carries no SDK version number.
@@ -39,7 +43,7 @@ FlashAttention-2 is a fast, memory-efficient exact attention algorithm that uses
 
 Core capabilities:
 - Training-grade exact attention (`flash_attn_func` family) plus `varlen` and `with_kvcache` entry points.
-- Fused operator sub-packages with standalone `setup.py` builds under `csrc/`.
+- Four fused-operator sub-packages with standalone `setup.py` builds under `csrc/`.
 - Pre-compiled kernel static libraries and C API.
 
 **Test coverage** (only categories applicable to this operator library are listed; per-item data in [AGENTS.md](AGENTS.md) and [ops/REPORT.md](mars/ops/REPORT.md)):
@@ -131,7 +135,13 @@ Dependency file: [mars/DEPS.md](mars/DEPS.md) (C++/Python hybrid project).
 
 ## 9. Release Status
 
-Each version line is published under its tag; see the [Releases](../../releases) page and [AGENTS.md](AGENTS.md). The initial release ships prebuilt wheels (main package + 4 sub-packages) as attachments; the tuned lines are published in source form. License and citation: see [LICENSE](LICENSE) (BSD-3-Clause); if this work helps your research, please cite the original FlashAttention-2 publication.
+Each version line is published under its tag; see the [Releases](../../releases) page. Latest release: `v2.8.3-optimized`.
+
+1. `v2.6.3` — initial release; ships prebuilt wheels as attachments (main package + 4 sub-package wheels).
+2. `v2.6.3-optimized` — tuned 2.6.3 line; published in source form (0 attachments; the tag carries the line).
+3. `v2.8.3-optimized` — current default baseline (tuned 2.8.3 line, `main`); published in source form (0 attachments). Latest release.
+
+License and citation: see [LICENSE](LICENSE) (BSD-3-Clause); if this work helps your research, please cite the original FlashAttention-2 publication.
 
 ## Disclaimer / 免责声明
 
