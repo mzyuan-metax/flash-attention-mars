@@ -218,6 +218,7 @@ cd csrc/<子包> && python setup.py bdist_wheel -d <输出目录>
 |---|---|---|---|
 | 2026-12-24 | 推送前全树审计（`audit.sh` 含 README_CN.md） | PASS | 禁串/CI/运维/X 型号/README GPU 与 SDK 版本号检查均通过 |
 | 2026-12-24 | 中英双版 README 整理 | 完成 | `README.md`（英文默认，`## 1.` 上方 `[中文版](README_CN.md)`）+ `README_CN.md`（顶部 `[English](README.md)`），两版十节同口径 |
+| 2027-01-01 | 推送前全树审计（README 序号化与 Release 节对齐分支） | PASS | 禁串/CI/运维/X 型号/README GPU 与 SDK 版本号检查均通过；概述大段已序号化，Release 节按真实 tag 拓扑重写 |
 
 - **Runner 真机复现记录（2026-12-24，Mars GPU，fa-venv）**：
   - `mars/tests/verify_grads.py`：rc=0，`12/12 PASS`；

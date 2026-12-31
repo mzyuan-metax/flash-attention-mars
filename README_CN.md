@@ -4,7 +4,10 @@
 
 ## 1. 概述
 
-FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任务划分提升训练与推理效率。本仓库是其 Mars HTHPCC（hpcc）源码移植版：保持 FlashAttention-2 算法与公共接口，完成到 hpcc 工具链（`htcc` + `cu-bridge`）的适配，并加入已在真实 Mars GPU 上验证的 host 侧 dispatch 与 grid 布局调优。附带四个可独立构建 wheel 的融合算子子包（fused dense、交叉熵、dropout+layernorm、rotary embedding）。
+1. **上游项目**：FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任务划分提升训练与推理效率。
+2. **本仓库**：其 Mars HTHPCC（hpcc）源码移植版——保持 FlashAttention-2 算法与公共接口，完成到 hpcc 工具链（`htcc` + `cu-bridge`）的适配。
+3. **调优**：已在真实 Mars GPU 上验证的 host 侧 dispatch 与 grid 布局调优（详见第 2、3 节）。
+4. **伴随子包**：四个融合算子子包（fused dense、交叉熵、dropout+layernorm、rotary embedding）可独立构建 wheel。
 
 > 上游源：[Dao-AILab/flash-attention](https://github.com/Dao-AILab/flash-attention)（BSD-3-Clause）。
 > 源树自带 README 原样保留在 [README_MX.md](README_MX.md)。
@@ -15,6 +18,7 @@ FlashAttention-2 是高效精确注意力算法，通过 IO 感知分块与任�
 |---|---|---|---|
 | `main`（tag `v2.8.3-optimized`） | 2.8.3 | 支持（当前主线） | 完整源码移植、预生成 kernel、host dispatch + grid 调优、启动守卫、4 个子包 |
 | `2.6.3` | 2.6.3 | 支持（版本分支） | 已优化的 2.6.3 源码移植 + host dispatch/grid 调优 |
+| `2.8.3` | 2.8.3 | 支持（版本分支） | 2.8.3 源码移植基线；调优迭代在 `main` 延续 |
 | `2.25.2` | 2.6.3 | 存档 | 存档源线分支（内部版本 2.6.3），不回填新调优 |
 
 > 发布标识（含 SDK 版本）见 [AGENTS.md](AGENTS.md) 与 tags；本节只记上游版本，README 全文不含 SDK 版本号。
@@ -131,7 +135,13 @@ python mars/samples/dense-fwd-bwd/run.py   # dense 前向 + 反向，与 fp32 �
 
 ## 9. Release 情况
 
-各版本线以对应 tag 发布，见 [Releases](../../releases) 页与 [AGENTS.md](AGENTS.md)。首发 Release 以附件提供预编译 wheel（主包 + 4 子包）；调优线为源码形态发布。许可与引用：见 [LICENSE](LICENSE)（BSD-3-Clause）；如对您的研究有帮助，请引用 FlashAttention-2 原始工作。
+各版本线以对应 tag 发布，见 [Releases](../../releases) 页。最新 Release：`v2.8.3-optimized`。
+
+1. `v2.6.3` — 首发 Release；以附件提供预编译 wheel（主包 + 4 子包 wheel）。
+2. `v2.6.3-optimized` — 调优 2.6.3 线；源码形态发布（0 附件；tag 承载该线）。
+3. `v2.8.3-optimized` — 当前默认基线（调优 2.8.3 线，`main`）；源码形态发布（0 附件）。最新 Release。
+
+许可与引用：见 [LICENSE](LICENSE)（BSD-3-Clause）；如对您的研究有帮助，请引用 FlashAttention-2 原始工作。
 
 ## Disclaimer / 免责声明
 
